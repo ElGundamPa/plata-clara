@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Bucket, BucketTx, Category, Debt, DebtTx, Movement, Pending, Setting } from './types'
+import type { Bucket, BucketTx, Category, Challenge, Checkin, Debt, DebtTx, Movement, Pending, Project, Review, SavedPurchase, Setting, Wish } from './types'
 
 export class FinanzasDB extends Dexie {
   movements!: EntityTable<Movement, 'id'>
@@ -10,6 +10,12 @@ export class FinanzasDB extends Dexie {
   debtTxs!: EntityTable<DebtTx, 'id'>
   pending!: EntityTable<Pending, 'id'>
   settings!: EntityTable<Setting, 'key'>
+  savedPurchases!: EntityTable<SavedPurchase, 'id'>
+  checkins!: EntityTable<Checkin, 'date'>
+  reviews!: EntityTable<Review, 'weekStart'>
+  challenges!: EntityTable<Challenge, 'id'>
+  wishes!: EntityTable<Wish, 'id'>
+  projects!: EntityTable<Project, 'id'>
 
   constructor(name = 'finanzas') {
     super(name)
@@ -26,12 +32,35 @@ export class FinanzasDB extends Dexie {
     this.version(2).stores({
       movements: 'id, date, type, account, categoryId, debtId, *importKeys',
     })
+    this.version(3).stores({
+      savedPurchases: 'id, date',
+      checkins: 'date',
+      reviews: 'weekStart',
+      challenges: 'id, weekStart, status',
+      wishes: 'id',
+      projects: 'id, stage',
+    })
   }
 }
 
 export const db = new FinanzasDB()
 
-export const TABLES = ['movements', 'categories', 'buckets', 'bucketTxs', 'debts', 'debtTxs', 'pending', 'settings'] as const
+export const TABLES = [
+  'movements',
+  'categories',
+  'buckets',
+  'bucketTxs',
+  'debts',
+  'debtTxs',
+  'pending',
+  'settings',
+  'savedPurchases',
+  'checkins',
+  'reviews',
+  'challenges',
+  'wishes',
+  'projects',
+] as const
 
 export const uid = () => crypto.randomUUID()
 
@@ -93,13 +122,23 @@ export const DEFAULT_BUCKETS: Bucket[] = [
   { id: 'colchon', name: 'Colchón de salario', emoji: '🛟', kind: 'ahorro', perQuincena: 0, goal: null, order: 4 },
   { id: 'emergencia', name: 'Fondo de emergencia', emoji: '🚨', kind: 'ahorro', perQuincena: 0, goal: null, order: 5 },
   { id: 'metas', name: 'Metas', emoji: '🎯', kind: 'ahorro', perQuincena: 0, goal: null, order: 6 },
+  { id: 'premios', name: 'Premios (plata sin culpa)', emoji: '🏆', kind: 'ahorro', perQuincena: 0, goal: null, order: 7 },
 ]
+
+/** Bolsillos que cuentan como ahorro "de verdad" (el de premios es para gastar). */
+export const SAVINGS_BUCKETS = ['colchon', 'emergencia', 'metas']
 
 export const DEFAULT_SETTINGS: Record<string, unknown> = {
   reglas: [],
   saldoInicial: 0,
   salarioFijo: 0, // se configura en la primera apertura
   maxViajesDia: 2,
+  modoSerio: false,
+  premioPct: 0.15, // parte de la plata salvada que se libera como premio
+  repartoExtra: { colchon: 50, metas: 30, libre: 20 }, // % del ingreso extra
+  metaViviendaPct: 0.4,
+  socioPct: 0.5, // parte del socio en el negocio de minutos
+  dificultad: {}, // factor por plantilla de reto
 }
 
 export async function seedIfEmpty(d: FinanzasDB = db) {
@@ -108,7 +147,9 @@ export async function seedIfEmpty(d: FinanzasDB = db) {
     const have = new Set(await d.categories.toCollection().primaryKeys())
     const missing = DEFAULT_CATEGORIES.filter((x) => !have.has(x.id))
     if (missing.length) await d.categories.bulkAdd(missing)
-    if ((await d.buckets.count()) === 0) await d.buckets.bulkAdd(DEFAULT_BUCKETS)
+    const haveB = new Set(await d.buckets.toCollection().primaryKeys())
+    const missingB = DEFAULT_BUCKETS.filter((x) => !haveB.has(x.id))
+    if (missingB.length) await d.buckets.bulkAdd(missingB)
     for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
       if (!(await d.settings.get(key))) await d.settings.put({ key, value })
     }

@@ -2,23 +2,27 @@ import { useEffect, useState } from 'react'
 import { db, seedIfEmpty } from './lib/db'
 import { checkPin, type PinRecord } from './lib/pin'
 import type { Movement } from './lib/types'
-import { Button, inputCls, Toaster, useData } from './ui'
+import { Button, inputCls, snapshotOf, toast, Toaster, useData } from './ui'
 import Inicio from './screens/Inicio'
 import Registrar from './screens/Registrar'
 import Movimientos from './screens/Movimientos'
 import Presupuesto from './screens/Presupuesto'
 import Importar from './screens/Importar'
 import Setup from './screens/Setup'
+import Progreso from './screens/Progreso'
+import Crecer from './screens/Crecer'
+import { settleChallenges } from './lib/actions'
+import { formatCOP } from './lib/money'
 import { Ajustes, Bolsillos, Deudas, Mas, Revision } from './screens/Mas'
 
 const NAV = [
   { id: 'inicio', label: 'Inicio', icon: '🏠' },
   { id: 'movimientos', label: 'Movimientos', icon: '📋' },
   { id: 'registrar', label: 'Registrar', icon: '＋' },
-  { id: 'presupuesto', label: 'Presupuesto', icon: '🚦' },
+  { id: 'progreso', label: 'Progreso', icon: '🏆' },
   { id: 'mas', label: 'Más', icon: '☰' },
 ]
-const SUB = ['bolsillos', 'deudas', 'revision', 'ajustes', 'importar']
+const SUB = ['bolsillos', 'deudas', 'revision', 'ajustes', 'importar', 'presupuesto', 'crecer']
 
 export default function App() {
   const [ready, setReady] = useState(false)
@@ -33,6 +37,26 @@ export default function App() {
       setReady(true)
     })
   }, [])
+
+  // Tema: oscuro por defecto
+  const tema = String(data?.settings.tema ?? 'oscuro')
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => document.documentElement.classList.toggle('dark', tema === 'oscuro' || (tema === 'sistema' && mq.matches))
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [tema])
+
+  // Cierra retos ganados o perdidos al abrir la app
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    if (!data || settled || locked !== false) return
+    setSettled(true)
+    settleChallenges(snapshotOf(data), data.premioPct, data.dificultad).then((won) => {
+      for (const c of won) toast(`🎯 Ganaste: ${c.title}${c.reward ? ` · +${formatCOP(c.reward)} a Premios` : ''}`)
+    })
+  }, [data, settled, locked])
 
   const go = (t: string) => {
     setEditing(undefined)
@@ -66,6 +90,8 @@ export default function App() {
           />
         )}
         {tab === 'presupuesto' && <Presupuesto data={data} />}
+        {tab === 'progreso' && <Progreso data={data} />}
+        {tab === 'crecer' && <Crecer data={data} />}
         {tab === 'mas' && <Mas go={go} />}
         {tab === 'bolsillos' && <Bolsillos data={data} />}
         {tab === 'deudas' && <Deudas data={data} />}

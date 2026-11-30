@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './lib/db'
-import { formatCOP, parseCOP } from './lib/money'
+import { formatCOP, parseCOP, todayISO } from './lib/money'
+import type { Snapshot } from './lib/rewards'
+import type { Difficulty } from './lib/challenges'
 import type { Light } from './lib/budget'
 
 /** Todos los datos, en vivo. La app es de un solo usuario y los volúmenes son pequeños. */
@@ -14,7 +16,14 @@ export function useData() {
   const debtTxs = useLiveQuery(() => db.debtTxs.toArray(), [], undefined)
   const pending = useLiveQuery(() => db.pending.toArray(), [], undefined)
   const settingsArr = useLiveQuery(() => db.settings.toArray(), [], undefined)
+  const savedPurchases = useLiveQuery(() => db.savedPurchases.toArray(), [], undefined)
+  const checkins = useLiveQuery(() => db.checkins.toArray(), [], undefined)
+  const reviews = useLiveQuery(() => db.reviews.toArray(), [], undefined)
+  const challenges = useLiveQuery(() => db.challenges.toArray(), [], undefined)
+  const wishes = useLiveQuery(() => db.wishes.toArray(), [], undefined)
+  const projects = useLiveQuery(() => db.projects.toArray(), [], undefined)
   if (!movements || !categories || !buckets || !bucketTxs || !debts || !debtTxs || !pending || !settingsArr) return null
+  if (!savedPurchases || !checkins || !reviews || !challenges || !wishes || !projects) return null
   const settings = Object.fromEntries(settingsArr.map((s) => [s.key, s.value])) as Record<string, unknown>
   return {
     movements,
@@ -25,12 +34,60 @@ export function useData() {
     debtTxs,
     pending,
     settings,
+    savedPurchases,
+    checkins,
+    reviews,
+    challenges,
+    wishes,
+    projects,
+    modoSerio: settings.modoSerio === true,
+    premioPct: Number(settings.premioPct ?? 0.15),
+    repartoExtra: (settings.repartoExtra as { colchon: number; metas: number; libre: number }) ?? { colchon: 50, metas: 30, libre: 20 },
+    metaViviendaPct: Number(settings.metaViviendaPct ?? 0.4),
+    socioPct: Number(settings.socioPct ?? 0.5),
+    dificultad: (settings.dificultad as Difficulty) ?? {},
     salarioFijo: Number(settings.salarioFijo ?? 0),
     saldoInicial: Number(settings.saldoInicial ?? 0),
     maxViajesDia: Number(settings.maxViajesDia ?? 2),
   }
 }
 export type Data = NonNullable<ReturnType<typeof useData>>
+
+/** Vista de los datos para las funciones puras de progreso. */
+export function snapshotOf(d: Data, today = todayISO()): Snapshot {
+  return {
+    today,
+    movements: d.movements,
+    bucketTxs: d.bucketTxs,
+    buckets: d.buckets,
+    categories: d.categories,
+    debts: d.debts,
+    debtTxs: d.debtTxs,
+    savedPurchases: d.savedPurchases,
+    checkins: d.checkins,
+    reviews: d.reviews,
+    challenges: d.challenges,
+    projects: d.projects,
+    salarioFijo: d.salarioFijo,
+    maxViajesDia: d.maxViajesDia,
+  }
+}
+
+/** Anillo de progreso accesible. */
+export function Ring({ pct, size = 56, stroke = 6, color = '#6366f1', label, children }: { pct: number; size?: number; stroke?: number; color?: string; label: string; children?: ReactNode }) {
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  const v = Math.max(0, Math.min(1, pct))
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={label}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-slate-200 dark:stroke-slate-800" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} stroke={color} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v)} />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center text-xs font-bold tabular-nums">{children}</div>
+    </div>
+  )
+}
 
 export function Card({ title, children, right }: { title?: ReactNode; children: ReactNode; right?: ReactNode }) {
   return (

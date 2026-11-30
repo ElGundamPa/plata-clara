@@ -50,6 +50,10 @@ export interface Bucket {
   perQuincena: number
   goal: number | null
   order: number
+  // Candado (mecanismo de compromiso)
+  lockUntil?: string | null // yyyy-mm-dd
+  lockUntilGoal?: boolean
+  unlockRequest?: { at: number; reason: string } | null
 }
 
 export interface BucketTx {
@@ -100,4 +104,65 @@ export const TYPE_LABEL: Record<MovType, string> = {
   prestamo_recibido: 'Préstamo recibido',
   pago_deuda: 'Pago de deuda',
   cobro_prestamo: 'Me pagaron un préstamo',
+}
+
+/** Compra que estaba en pausa de 24 h y el usuario decidió no hacer. */
+export interface SavedPurchase {
+  id: string
+  date: string
+  amount: number
+  categoryId: string | null
+  note: string
+}
+
+/** Día marcado como "hoy no gasté nada". */
+export interface Checkin {
+  date: string
+}
+
+/** Revisión del domingo completada. */
+export interface Review {
+  weekStart: string // lunes de la semana revisada
+  doneAt: number
+  goal: string
+}
+
+export type ChallengeKind = 'max_spend' | 'zero_spend' | 'max_count' | 'log_days' | 'save' | 'quotes'
+
+export interface Challenge {
+  id: string
+  weekStart: string
+  templateId: string
+  kind: ChallengeKind
+  categoryId: string | null
+  target: number
+  title: string
+  baseline: number // promedio semanal usado para calcular la meta (0 si no aplica)
+  status: 'propuesto' | 'activo' | 'ganado' | 'perdido' | 'descartado'
+  reward: number // plata liberada al bolsillo de premios
+  xp: number
+  closedAt?: number
+}
+
+export interface Wish {
+  id: string
+  name: string
+  price: number
+  categoryId: string | null
+  createdAt: number
+  boughtAt?: number | null
+}
+
+export type Stage = 'prospecto' | 'cotizado' | 'anticipo' | 'entregado' | 'cobrado' | 'perdido'
+
+export interface Project {
+  id: string
+  client: string
+  name: string
+  value: number
+  advance: number // anticipo recibido
+  hours: number
+  stage: Stage
+  stageDates: Partial<Record<Stage, string>>
+  createdAt: number
 }

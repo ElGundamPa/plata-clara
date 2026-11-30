@@ -93,3 +93,50 @@ describe('configuración inicial', () => {
     expect((await db.settings.get('configurado'))?.value).toBe(true)
   })
 })
+
+describe('v2: retos, premios, candado y embudo', () => {
+  const base = async (today: string) => {
+    const { snapshotFromDb } = await import('./testing')
+    return snapshotFromDb(today)
+  }
+  it('al cerrar un reto ganado libera el premio a Premios y endurece el siguiente', async () => {
+    const { settleChallenges, buyWish } = await import('./actions')
+    const { bucketBalance } = await import('./budget')
+    await db.bucketTxs.add({ id: 'c1', bucketId: 'colchon', date: '2026-12-01', amount: 1_000_000, note: '' })
+    await db.challenges.add({
+      id: 'r1', weekStart: '2026-12-07', templateId: 'transporte_max', kind: 'max_spend', categoryId: 'transporte',
+      target: 240_000, baseline: 300_000, title: 'Transporte', status: 'activo', reward: 0, xp: 80,
+    })
+    await saveMovement(draft({ date: '2026-12-08', categoryId: 'transporte', amount: 100_000 }))
+    const won = await settleChallenges(await base('2026-12-14'), 0.15, {})
+    expect(won).toHaveLength(1)
+    expect((await db.challenges.get('r1'))?.status).toBe('ganado')
+    expect(bucketBalance('premios', await db.bucketTxs.toArray())).toBe(30_000)
+    expect(((await db.settings.get('dificultad'))?.value as Record<string, { factor: number }>).transporte_max.factor).toBeCloseTo(0.9)
+    // idempotente
+    expect(await settleChallenges(await base('2026-12-15'), 0.15, {})).toHaveLength(0)
+    // comprar un deseo descuenta del bolsillo de premios
+    await db.wishes.add({ id: 'w', name: 'Juego', price: 20_000, categoryId: 'videojuegos', createdAt: 0 })
+    await buyWish((await db.wishes.get('w'))!)
+    expect(bucketBalance('premios', await db.bucketTxs.toArray())).toBe(10_000)
+    expect((await db.movements.toArray()).some((m) => m.note === 'Premio: Juego' && m.categoryId === 'videojuegos')).toBe(true)
+  })
+  it('candado: no se puede sacar hasta 24 h después de pedirlo', async () => {
+    const { canWithdraw } = await import('./actions')
+    const b = { ...(await db.buckets.get('colchon'))!, lockUntil: '2099-01-01' }
+    expect(canWithdraw(b, 0)).toBe(false)
+    expect(canWithdraw({ ...b, unlockRequest: { at: Date.now() - 1000, reason: 'x' } }, 0)).toBe(false)
+    expect(canWithdraw({ ...b, unlockRequest: { at: Date.now() - 25 * 3_600_000, reason: 'x' } }, 0)).toBe(true)
+  })
+  it('cobrar un proyecto registra el ingreso del negocio (anticipo + resto)', async () => {
+    const { advanceProject } = await import('./actions')
+    await db.projects.add({ id: 'p', client: 'Cliente', name: 'Landing', value: 1_500_000, advance: 0, hours: 0, stage: 'cotizado', stageDates: { cotizado: '2026-12-01' }, createdAt: 0 })
+    await advanceProject((await db.projects.get('p'))!, 'anticipo', 500_000)
+    await advanceProject((await db.projects.get('p'))!, 'entregado')
+    await advanceProject((await db.projects.get('p'))!, 'cobrado')
+    const web = (await db.movements.toArray()).filter((m) => m.categoryId === 'ing_web')
+    expect(web.map((m) => m.amount).sort()).toEqual([1_000_000, 500_000].sort())
+    expect(web.every((m) => m.account === 'negocio')).toBe(true)
+    expect((await db.projects.get('p'))?.stage).toBe('cobrado')
+  })
+})

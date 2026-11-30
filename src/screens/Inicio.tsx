@@ -1,6 +1,8 @@
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { db } from '../lib/db'
-import { saveMovement } from '../lib/actions'
+import { cancelPending, checkinToday, pendingToWish, saveMovement } from '../lib/actions'
+import { evaluate } from '../lib/challenges'
+import { activeDays, levelFor, SAVINGS, savedMoney, totalXp, xpEvents } from '../lib/rewards'
 import {
   bucketBalance,
   cashBalance,
@@ -12,8 +14,8 @@ import {
   spentByCategory,
   WATCHED,
 } from '../lib/budget'
-import { addDays, formatCOP, monthKey, monthLabel, parseISO, prevMonthKey, todayISO, toISO } from '../lib/money'
-import { Button, Card, LightBadge, Money, pct, Progress, toast, type Data } from '../ui'
+import { addDays, formatCOP, monthKey, monthLabel, parseISO, prevMonthKey, todayISO, toISO, weekStart } from '../lib/money'
+import { Button, Card, LightBadge, Money, pct, Progress, Ring, snapshotOf, toast, type Data } from '../ui'
 
 /** Último día de pago esperado (15 o 30; en febrero, el último día). */
 export function lastPayday(todayIso: string): string {
@@ -31,7 +33,7 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
   const today = todayISO()
   const mk = monthKey(today)
   const movsMonth = inMonth(data.movements, mk)
-  const savingsIds = new Set(data.buckets.filter((b) => b.kind === 'ahorro').map((b) => b.id))
+  const savingsIds = new Set(SAVINGS)
   const savingsTxsMonth = data.bucketTxs.filter((t) => savingsIds.has(t.bucketId) && monthKey(t.date) === mk)
   const ind = monthIndicators(movsMonth, savingsTxsMonth, data.categories, data.salarioFijo)
   const prevTransport = spentByCategory(inMonth(data.movements, prevMonthKey(mk))).get('transporte') ?? 0
@@ -56,14 +58,33 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
     .sort((a, b) => b.value - a.value)
   const color = { verde: '#10b981', amarillo: '#f59e0b', rojo: '#ef4444', sin: '#6366f1' }
 
+  const snap = snapshotOf(data, today)
+  const lvl = levelFor(totalXp(xpEvents(snap)))
+  const saved = savedMoney(snap, mk)
+  const activeCh = data.challenges.filter((c) => c.status === 'activo' && c.weekStart === weekStart(today))
+  const loggedToday = activeDays(snap).has(today)
+  const vivienda = ['arriendo', 'servicios', 'internet'].reduce((a, id) => a + (data.categories.find((c) => c.id === id)?.monthlyLimit ?? 0), 0)
+
   const ripe = data.pending.filter((p) => Date.now() - p.createdAt >= 24 * 3_600_000)
   const waiting = data.pending.length - ripe.length
 
   return (
     <div className="space-y-4">
-      <header>
-        <p className="text-sm text-slate-500 capitalize">{monthLabel(mk)}</p>
-        <h1 className="text-xl font-bold">Hola 👋</h1>
+      <header className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-slate-500 capitalize">{monthLabel(mk)}</p>
+          <h1 className="text-xl font-bold">Hola 👋</h1>
+        </div>
+        {!data.modoSerio && (
+          <button onClick={() => go('progreso')} className="w-40 text-right" aria-label={`Nivel ${lvl.level}, ${lvl.name}. Ver progreso`}>
+            <span className="text-xs text-slate-500">
+              Nivel {lvl.level} · <strong className="text-slate-800 dark:text-slate-100">{lvl.name}</strong>
+            </span>
+            <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <span className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-fuchsia-500" style={{ width: `${Math.round(lvl.progress * 100)}%` }} />
+            </span>
+          </button>
+        )}
       </header>
 
       {lateAlert && (
@@ -85,11 +106,21 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
                 variant="secondary"
                 className="flex-1"
                 onClick={async () => {
-                  await db.pending.delete(p.id)
-                  toast(`Te ahorraste ${formatCOP(p.draft.amount)} 💪`)
+                  await cancelPending(p)
+                  toast(`Te ahorraste ${formatCOP(p.draft.amount)} 💪 (+25 XP)`)
                 }}
               >
                 Ya no
+              </Button>
+              <Button
+                variant="ghost"
+                className="flex-1"
+                onClick={async () => {
+                  await pendingToWish(p)
+                  toast('Pasó a tu lista de deseos: cómpralo con plata de premios')
+                }}
+              >
+                A deseos
               </Button>
               <Button
                 className="flex-1"
@@ -113,10 +144,48 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
         <p className="mt-1 text-xs text-slate-500">
           Saldo personal {formatCOP(cashPersonal)} − separado en bolsillos {formatCOP(reserved)}
         </p>
-        <Button className="mt-3 w-full py-3" onClick={() => go('registrar')}>
-          ＋ Registrar movimiento
-        </Button>
+        <div className="mt-3 flex gap-2">
+          <Button className="flex-1 py-3" onClick={() => go('registrar')}>
+            ＋ Registrar
+          </Button>
+          {!loggedToday && (
+            <Button
+              variant="secondary"
+              className="py-3"
+              onClick={async () => {
+                await checkinToday()
+                toast('Anotado: hoy no gastaste nada 🙌')
+              }}
+            >
+              Hoy no gasté
+            </Button>
+          )}
+        </div>
       </Card>
+
+      <div className="grid grid-cols-2 gap-3">
+        <button onClick={() => go('progreso')} className="rounded-2xl bg-emerald-50 p-4 text-left ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:ring-emerald-900">
+          <span className="text-xs text-emerald-800 dark:text-emerald-300">Plata salvada este mes</span>
+          <span className="mt-1 block text-2xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">{formatCOP(saved.total)}</span>
+        </button>
+        <button onClick={() => go('progreso')} className="rounded-2xl bg-white p-4 text-left ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+          <span className="text-xs text-slate-500">Retos de la semana</span>
+          {activeCh.length === 0 ? (
+            <span className="mt-1 block text-sm font-semibold text-indigo-600 dark:text-indigo-300">Elige tus retos →</span>
+          ) : (
+            <span className="mt-1 flex gap-1">
+              {activeCh.map((c) => {
+                const ev = evaluate(c, snap)
+                return (
+                  <Ring key={c.id} pct={ev.pct} size={40} stroke={5} color={ev.failed ? '#ef4444' : '#6366f1'} label={`${c.title}: ${ev.label}`}>
+                    {ev.failed ? '✕' : ''}
+                  </Ring>
+                )
+              })}
+            </span>
+          )}
+        </button>
+      </div>
 
       <Card title="Bolsillos" right={<button className="text-sm text-indigo-600 dark:text-indigo-300" onClick={() => go('bolsillos')}>Ver</button>}>
         <ul className="space-y-3">
@@ -143,12 +212,27 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
         </p>
       </Card>
 
+      <Card title="Semáforo" right={<button className="text-sm text-indigo-600 dark:text-indigo-300" onClick={() => go('presupuesto')}>Presupuesto</button>}>
+        <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          {data.categories
+            .filter((c) => c.group === 'gasto' && c.monthlyLimit)
+            .map((c) => (
+              <li key={c.id} className="flex items-center justify-between py-2">
+                <span>
+                  {c.emoji} {c.name}
+                </span>
+                <LightBadge light={semaforo(spent.get(c.id) ?? 0, c.monthlyLimit)} />
+              </li>
+            ))}
+        </ul>
+      </Card>
+
       <Card title="Indicadores del mes">
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <Ind label="Ingresos personales" value={formatCOP(ind.ingresosPersonal)} hint={`Salario fijo: ${formatCOP(data.salarioFijo)}`} />
           <Ind label="Gastos personales" value={formatCOP(ind.gastosPersonal)} />
           <Ind label="Tasa de ahorro" value={pct(ind.tasaAhorro)} hint="Meta: 10 % o más" ok={ind.tasaAhorro === null ? null : ind.tasaAhorro >= 0.1} />
-          <Ind label="Vivienda / salario" value={pct(ind.viviendaSobreSalario)} hint="Ideal: 35–40 %" ok={ind.vivienda === 0 ? null : (ind.viviendaSobreSalario ?? 0) <= 0.4} />
+          <Ind label="Vivienda / salario" value={vivienda ? pct(vivienda / (data.salarioFijo || 1)) : '–'} hint={vivienda ? `Te quedan ${formatCOP(data.salarioFijo - vivienda)} para lo demás` : undefined} />
           <Ind
             label="Gasto flexible / ingreso"
             value={pct(ind.flexibleSobreIngreso)}
@@ -225,20 +309,6 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
         </Card>
       )}
 
-      <Card title="Semáforo" right={<button className="text-sm text-indigo-600 dark:text-indigo-300" onClick={() => go('presupuesto')}>Presupuesto</button>}>
-        <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-          {data.categories
-            .filter((c) => c.group === 'gasto' && c.monthlyLimit)
-            .map((c) => (
-              <li key={c.id} className="flex items-center justify-between py-2">
-                <span>
-                  {c.emoji} {c.name}
-                </span>
-                <LightBadge light={semaforo(spent.get(c.id) ?? 0, c.monthlyLimit)} />
-              </li>
-            ))}
-        </ul>
-      </Card>
     </div>
   )
 }

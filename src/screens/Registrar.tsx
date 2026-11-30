@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { db, uid } from '../lib/db'
 import { addPending, applyAllocations, saveMovement, type Draft } from '../lib/actions'
 import { bucketBalance, historicAverages, inMonth, inWeek, splitQuincena, weeklyLimit, type Allocation } from '../lib/budget'
+import { p2pRates, rateCheck, splitExtra } from '../lib/growth'
 import { formatCOP, monthKey, todayISO, weekStart } from '../lib/money'
 import type { Account, Method, Movement, MovType } from '../lib/types'
 import { TYPE_LABEL } from '../lib/types'
@@ -157,6 +158,11 @@ export default function Registrar({ data, editing, onDone }: { data: Data; editi
       else toast('Guardado')
     } else toast('Guardado')
 
+    if (!editing && d.type === 'ingreso' && d.usdt) {
+      const rate = d.amount / d.usdt
+      const check = rateCheck(rate, p2pRates(data.movements))
+      if (check?.below) toast(`Ojo: vendiste a ${formatCOP(rate)} por USDT, ${Math.abs(check.diffPct * 100).toFixed(1)} % por debajo de tu promedio (${formatCOP(check.avg)}).`, 'warn')
+    }
     if (!editing && d.type === 'ingreso' && d.account === 'personal') {
       setReparto({ movementId: id, amount: d.amount, isSalary: d.categoryId === 'ing_salario', date: d.date })
       return
@@ -405,17 +411,14 @@ function Reparto({
 }) {
   const initial = useMemo<Allocation[]>(() => {
     if (isSalary) return splitQuincena(amount, data.buckets).allocations
-    // Ingreso variable: por defecto todo a ahorro, primero el colchón hasta su meta.
-    const out: Allocation[] = []
-    let left = amount
-    for (const b of data.buckets.filter((x) => x.kind === 'ahorro')) {
-      if (left <= 0) break
-      const room = b.goal ? Math.max(0, b.goal - bucketBalance(b.id, data.bucketTxs)) : left
-      const take = Math.min(left, room)
-      if (take > 0) out.push({ bucketId: b.id, amount: take })
-      left -= take
-    }
-    return out
+    // Ingreso variable: regla de reparto (por defecto 50 % colchón, 30 % metas, 20 % libre).
+    const colchon = data.buckets.find((b) => b.id === 'colchon')
+    const room = colchon?.goal ? colchon.goal - bucketBalance('colchon', data.bucketTxs) : Number.POSITIVE_INFINITY
+    const r = splitExtra(amount, data.repartoExtra, room)
+    return [
+      { bucketId: 'colchon', amount: r.colchon },
+      { bucketId: 'metas', amount: r.metas },
+    ].filter((a) => a.amount > 0)
   }, [amount, isSalary, data.buckets, data.bucketTxs])
   const [alloc, setAlloc] = useState<Record<string, number>>(() => Object.fromEntries(initial.map((a) => [a.bucketId, a.amount])))
   const total = Object.values(alloc).reduce((s, v) => s + v, 0)
@@ -426,7 +429,7 @@ function Reparto({
       <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
         {isSalary
           ? 'Separa lo fijo el mismo día que te pagan. Lo que queda es lo que tienes para vivir hasta la próxima quincena.'
-          : 'Tus ingresos extra no son garantizados. Por defecto van a ahorro. Cambia los valores si necesitas una parte para vivir.'}
+          : `Tus ingresos extra no son garantizados. Regla actual: ${data.repartoExtra.colchon} % colchón, ${data.repartoExtra.metas} % metas y ${data.repartoExtra.libre} % libre (cámbiala en Ajustes).`}
       </p>
       <div className="space-y-2">
         {data.buckets.map((b) => (

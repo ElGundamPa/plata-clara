@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { db, setSetting, uid } from '../lib/db'
-import { moveBetweenBuckets } from '../lib/actions'
+import { canWithdraw, completeReview, isLocked, moveBetweenBuckets, UNLOCK_WAIT_MS } from '../lib/actions'
 import { bucketBalance, inWeek, spentByCategory, weeklyLimit, semaforo } from '../lib/budget'
 import { decryptJSON, download, dumpAll, encryptJSON, restoreAll, toCSV, wipeAll, type EncryptedBackup } from '../lib/backup'
 import { hashPin } from '../lib/pin'
@@ -9,7 +9,9 @@ import { Button, Card, inputCls, LightBadge, Modal, MoneyInput, Progress, Segmen
 
 export function Mas({ go }: { go: (t: string) => void }) {
   const items = [
-    ['bolsillos', '🗂️', 'Bolsillos', 'Arriendo, servicios, colchón y fondo de emergencia'],
+    ['crecer', '🚀', 'Crecer ingresos', 'Meta de vivienda, clientes de páginas web, negocios y tasa P2P'],
+    ['presupuesto', '🚦', 'Presupuesto', 'Límites por categoría y semáforo'],
+    ['bolsillos', '🗂️', 'Bolsillos', 'Arriendo, servicios, colchón, premios y candados'],
     ['deudas', '🤝', 'Deudas y préstamos', 'Lo que debes y lo que te deben'],
     ['importar', '📥', 'Importar extractos de Nequi', 'Sube tus PDF y clasifica los movimientos'],
     ['revision', '🗓️', 'Revisión del domingo', '2 minutos para revisar la semana'],
@@ -42,6 +44,8 @@ export function Bolsillos({ data }: { data: Data }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('colchon')
   const [amount, setAmount] = useState(0)
+  const fromB = data.buckets.find((b) => b.id === from)
+  const fromLocked = !!fromB && !canWithdraw(fromB, bucketBalance(fromB.id, data.bucketTxs))
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Bolsillos</h1>
@@ -71,6 +75,7 @@ export function Bolsillos({ data }: { data: Data }) {
                 <MoneyInput label={`Meta de ${b.name}`} value={b.goal ?? 0} onChange={(n) => db.buckets.update(b.id, { goal: n || null })} />
               </label>
             </div>
+            {b.kind === 'ahorro' && b.id !== 'premios' && <Candado bucket={b} balance={bal} />}
             {txs.length > 0 && (
               <ul className="mt-3 space-y-1 text-xs text-slate-500">
                 {txs.map((t) => (
@@ -114,9 +119,14 @@ export function Bolsillos({ data }: { data: Data }) {
             </select>
           </label>
           <MoneyInput value={amount} onChange={setAmount} label="Monto a mover" />
+          {fromLocked && (
+            <p className="rounded-xl bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+              🔒 Ese bolsillo tiene candado. Pide sacar la plata en su tarjeta: podrás hacerlo 24 horas después.
+            </p>
+          )}
           <Button
             className="w-full"
-            disabled={!amount || from === to}
+            disabled={!amount || from === to || fromLocked}
             onClick={async () => {
               await moveBetweenBuckets(from || null, to || null, amount, 'Movimiento entre bolsillos')
               setMove(false)
@@ -128,6 +138,68 @@ export function Bolsillos({ data }: { data: Data }) {
           </Button>
         </div>
       </Modal>
+    </div>
+  )
+}
+
+function Candado({ bucket: b, balance }: { bucket: Data['buckets'][number]; balance: number }) {
+  const [until, setUntil] = useState(b.lockUntil ?? '')
+  const [reason, setReason] = useState('')
+  const locked = isLocked(b, balance)
+  const ready = locked && canWithdraw(b, balance)
+  const waitLeft = b.unlockRequest ? Math.max(0, UNLOCK_WAIT_MS - (Date.now() - b.unlockRequest.at)) : 0
+  if (!locked)
+    return (
+      <details className="mt-3 text-xs">
+        <summary className="cursor-pointer text-indigo-600 dark:text-indigo-300">🔒 Ponerle candado</summary>
+        <p className="mt-2 text-slate-500">Un bolsillo con candado no se puede vaciar por impulso: para sacar plata antes de tiempo tienes que pedirlo y esperar 24 horas.</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input type="date" className={`${inputCls} w-auto py-1 text-xs`} value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Bloquear hasta" />
+          <Button className="px-3 py-1 text-xs" disabled={!until || until <= todayISO()} onClick={() => db.buckets.update(b.id, { lockUntil: until, unlockRequest: null })}>
+            Hasta esa fecha
+          </Button>
+          {b.goal ? (
+            <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => db.buckets.update(b.id, { lockUntilGoal: true, unlockRequest: null })}>
+              Hasta la meta
+            </Button>
+          ) : null}
+        </div>
+      </details>
+    )
+  return (
+    <div className="mt-3 rounded-xl bg-slate-50 p-2 text-xs dark:bg-slate-800/60">
+      <p>
+        🔒 Con candado {b.lockUntil && todayISO() < b.lockUntil ? `hasta el ${fmtDate(b.lockUntil)}` : 'hasta llegar a la meta'}.
+      </p>
+      {!b.unlockRequest ? (
+        <div className="mt-2 flex gap-2">
+          <input className={`${inputCls} py-1 text-xs`} placeholder="¿Para qué necesitas sacarla?" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Motivo" />
+          <Button
+            variant="secondary"
+            className="shrink-0 px-3 py-1 text-xs"
+            disabled={reason.trim().length < 5}
+            onClick={() => db.buckets.update(b.id, { unlockRequest: { at: Date.now(), reason: reason.trim() } })}
+          >
+            Pedir
+          </Button>
+        </div>
+      ) : ready ? (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span>Ya puedes sacar plata (motivo: “{b.unlockRequest.reason}”).</span>
+          <button className="text-indigo-600 dark:text-indigo-300" onClick={() => db.buckets.update(b.id, { lockUntil: null, lockUntilGoal: false, unlockRequest: null })}>
+            Quitar candado
+          </button>
+        </div>
+      ) : (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span>
+            Pediste sacarla: “{b.unlockRequest.reason}”. Faltan {Math.ceil(waitLeft / 3_600_000)} h.
+          </span>
+          <button className="text-indigo-600 dark:text-indigo-300" onClick={() => db.buckets.update(b.id, { unlockRequest: null })}>
+            Me arrepentí
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -300,10 +372,12 @@ export function Revision({ data }: { data: Data }) {
           className="mt-2 w-full"
           onClick={async () => {
             await setSetting('metaSemana', meta.trim())
-            toast('Meta guardada')
+            const first = !data.reviews.some((r) => r.weekStart === monday)
+            await completeReview(monday, meta.trim())
+            toast(first ? 'Revisión completada ✅ (+40 XP)' : 'Revisión actualizada')
           }}
         >
-          Guardar meta
+          {data.reviews.some((r) => r.weekStart === monday) ? 'Actualizar revisión' : 'Completar revisión'}
         </Button>
       </Card>
     </div>
@@ -340,6 +414,79 @@ export function Ajustes({ data, onLock }: { data: Data; onLock: () => void }) {
               className={inputCls}
               value={data.maxViajesDia}
               onChange={(e) => setSetting('maxViajesDia', Math.max(1, Number(e.target.value) || 1))}
+            />
+          </label>
+        </div>
+      </Card>
+
+      <Card title="Apariencia y recompensas">
+        <div className="space-y-4 text-sm">
+          <div>
+            <p className="mb-1 font-medium">Tema</p>
+            <Segmented
+              label="Tema"
+              value={String(data.settings.tema ?? 'oscuro')}
+              onChange={(v) => setSetting('tema', v)}
+              options={[
+                { value: 'oscuro', label: 'Oscuro' },
+                { value: 'claro', label: 'Claro' },
+                { value: 'sistema', label: 'Sistema' },
+              ]}
+            />
+          </div>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1" checked={data.modoSerio} onChange={(e) => setSetting('modoSerio', e.target.checked)} />
+            <span>
+              <strong>Modo serio</strong>
+              <span className="block text-xs text-slate-500">Oculta niveles, XP e insignias. Se mantienen los retos, la plata salvada y el puntaje.</span>
+            </span>
+          </label>
+          <label className="block">
+            Premio por reto ganado: % de lo que salves
+            <input
+              type="number"
+              min={0}
+              max={50}
+              className={inputCls}
+              value={Math.round(data.premioPct * 100)}
+              onChange={(e) => setSetting('premioPct', Math.min(50, Math.max(0, Number(e.target.value) || 0)) / 100)}
+            />
+            <span className="text-xs text-slate-500">Solo se libera si tu colchón cubre 7 días o más. Máximo 50 %.</span>
+          </label>
+          <div>
+            <p className="mb-1 font-medium">Reparto del ingreso extra (%)</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(['colchon', 'metas', 'libre'] as const).map((k) => (
+                <label key={k} className="text-xs">
+                  {k === 'colchon' ? 'Colchón' : k === 'metas' ? 'Metas' : 'Libre'}
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className={inputCls}
+                    value={data.repartoExtra[k]}
+                    onChange={(e) => {
+                      const v = Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                      const next = { ...data.repartoExtra, [k]: v }
+                      // "libre" absorbe la diferencia para que siempre sume 100
+                      if (k !== 'libre') next.libre = Math.max(0, 100 - next.colchon - next.metas)
+                      setSetting('repartoExtra', next)
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+            <span className="text-xs text-slate-500">El colchón recibe su parte hasta llenar su meta; lo que sobre va a Metas.</span>
+          </div>
+          <label className="block">
+            Parte de tu socio en el negocio de minutos (%)
+            <input
+              type="number"
+              min={0}
+              max={100}
+              className={inputCls}
+              value={Math.round(data.socioPct * 100)}
+              onChange={(e) => setSetting('socioPct', Math.min(100, Math.max(0, Number(e.target.value) || 0)) / 100)}
             />
           </label>
         </div>

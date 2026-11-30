@@ -38,13 +38,18 @@ export default function Setup({ onDone }: { onDone: () => void }) {
       {v.salario > 0 && vivienda > 0 && (
         <div
           role="status"
-          className={`rounded-2xl p-4 text-sm ${share > 0.4 ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100' : 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'}`}
+          className="rounded-2xl bg-slate-100 p-4 text-sm text-slate-800 dark:bg-slate-800 dark:text-slate-100"
         >
           La vivienda se lleva el <strong>{Math.round(share * 100)} %</strong> de tu salario fijo. Te quedan{' '}
           <strong>{formatCOP(v.salario - vivienda)}</strong> al mes para todo lo demás.
-          {share > 0.4 && ' Lo recomendable es no pasar del 35–40 %.'}
           <br />
           Cada quincena se separarán {formatCOP(Math.round(vivienda / 2))} para vivienda.
+          {share > 0.4 && (
+            <>
+              <br />
+              Para que la vivienda pese el 40 %, tu ingreso tendría que ser {formatCOP(Math.round(vivienda / 0.4))} al mes. La app te ayuda a llegar ahí en “Crecer ingresos”.
+            </>
+          )}
         </div>
       )}
       <Button
