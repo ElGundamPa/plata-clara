@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { db, seedIfEmpty } from './lib/db'
 import { checkPin, type PinRecord } from './lib/pin'
 import type { Movement, MovType } from './lib/types'
-import { ArrowLeftRight, ChartPie, ChevronLeft, LayoutDashboard, Lock as LockIcon, Plus, Trophy } from 'lucide-react'
+import { ArrowLeftRight, ChartPie, ChevronLeft, LayoutDashboard, Lock as LockIcon, Menu, Plus, Trophy } from 'lucide-react'
 import Analisis from './screens/Analisis'
 import { Button, inputCls, snapshotOf, toast, Toaster, useData } from './ui'
 import Inicio from './screens/Inicio'
@@ -24,6 +24,8 @@ const NAV = [
   { id: 'analisis', label: 'Análisis', icon: ChartPie },
   { id: 'progreso', label: 'Progreso', icon: Trophy },
 ]
+/** Pantallas que usan todo el ancho en computador */
+const WIDE = ['inicio', 'analisis']
 const SUB = ['bolsillos', 'deudas', 'revision', 'ajustes', 'importar', 'presupuesto', 'crecer', 'mas']
 
 export default function App() {
@@ -77,8 +79,8 @@ export default function App() {
   const active = SUB.includes(tab) ? '' : tab
 
   return (
-    <div className="mx-auto min-h-dvh max-w-md pb-28 md:max-w-2xl">
-      <main className="space-y-4 px-4 pt-6">
+    <div className="min-h-dvh lg:pl-64">
+      <main className={`mx-auto space-y-4 px-4 pb-28 pt-6 lg:px-10 lg:pb-12 lg:pt-10 ${WIDE.includes(tab) ? 'max-w-md md:max-w-2xl lg:max-w-6xl' : 'max-w-md md:max-w-2xl'}`}>
         {SUB.includes(tab) && (
           <button className="flex items-center gap-1 text-sm font-medium text-violet-600 dark:text-violet-300" onClick={() => go(tab === 'mas' ? 'inicio' : 'mas')}>
             <ChevronLeft size={18} /> {tab === 'mas' ? 'Inicio' : 'Más'}
@@ -128,9 +130,44 @@ export default function App() {
         {tab === 'ajustes' && <Ajustes data={data} onLock={() => setLocked(true)} />}
       </main>
 
+      {/* Escritorio: barra lateral */}
+      <aside aria-label="Navegación principal" className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-slate-200 bg-white px-4 py-6 dark:border-white/5 dark:bg-[#0e1019] lg:flex">
+        <div className="mb-8 flex items-center gap-3 px-2">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-lg font-bold text-white">$</span>
+          <span className="text-lg font-bold">Plata Clara</span>
+        </div>
+        <button
+          onClick={() => go('registrar')}
+          className="mb-6 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-900/30 hover:brightness-110"
+        >
+          <Plus size={18} strokeWidth={2.5} /> Registrar
+        </button>
+        <ul className="space-y-1">
+          {[...NAV.filter((n) => n.id !== 'registrar'), { id: 'mas', label: 'Más', icon: Menu }].map((n) => {
+            const on = active === n.id || (n.id === 'mas' && SUB.includes(tab))
+            return (
+              <li key={n.id}>
+                <button
+                  onClick={() => go(n.id)}
+                  aria-current={on ? 'page' : undefined}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                    on ? 'bg-violet-600/15 text-violet-700 dark:text-violet-200' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <n.icon size={20} strokeWidth={on ? 2.25 : 1.75} aria-hidden />
+                  {n.label}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="mt-auto px-2 text-xs text-slate-500">Tus datos se guardan solo en este dispositivo.</p>
+      </aside>
+
+      {/* Celular: barra inferior */}
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/5 dark:bg-[#0b0d14]/90"
+        className="fixed inset-x-0 bottom-0 z-40 border-t lg:hidden border-slate-200 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/5 dark:bg-[#0b0d14]/90"
       >
         <ul className="mx-auto flex max-w-md md:max-w-2xl">
           {NAV.map((n) => (

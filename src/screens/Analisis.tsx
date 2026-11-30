@@ -167,7 +167,7 @@ export default function Analisis({ data, onOpenCategory }: { data: Data; onOpenC
       </p>
 
       <Panel label="Resumen del periodo">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Entró" value={formatCOP(a.t.entro)} delta={a.empty ? null : variation(a.t.entro, a.p.entro)} goodWhenUp tone="text-emerald-600 dark:text-emerald-400" />
           <Kpi label="Salió" value={formatCOP(a.t.salio)} delta={a.empty ? null : variation(a.t.salio, a.p.salio)} goodWhenUp={false} />
           <Kpi
@@ -204,6 +204,7 @@ export default function Analisis({ data, onOpenCategory }: { data: Data; onOpenC
         </ul>
       </Panel>
 
+      <div className="space-y-4 lg:columns-2 lg:gap-4 lg:space-y-0 lg:[&>*]:mb-4 lg:[&>*]:break-inside-avoid">
       <Panel title="Gasto por categoría">
         {a.cats.length === 0 ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">No hay gastos en este periodo.</p>
@@ -454,6 +455,7 @@ export default function Analisis({ data, onOpenCategory }: { data: Data; onOpenC
           />
         </dl>
       </Panel>
+      </div>
     </div>
   )
 }
