@@ -1,0 +1,258 @@
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { db } from '../lib/db'
+import { saveMovement } from '../lib/actions'
+import {
+  bucketBalance,
+  cashBalance,
+  cushionDays,
+  historicAverages,
+  inMonth,
+  monthIndicators,
+  semaforo,
+  spentByCategory,
+  WATCHED,
+} from '../lib/budget'
+import { addDays, formatCOP, monthKey, monthLabel, parseISO, prevMonthKey, todayISO, toISO } from '../lib/money'
+import { Button, Card, LightBadge, Money, pct, Progress, toast, type Data } from '../ui'
+
+/** Último día de pago esperado (15 o 30; en febrero, el último día). */
+export function lastPayday(todayIso: string): string {
+  const t = parseISO(todayIso)
+  const y = t.getFullYear()
+  const m = t.getMonth()
+  const endDay = (yy: number, mm: number) => Math.min(30, new Date(yy, mm + 1, 0).getDate())
+  if (t.getDate() >= endDay(y, m)) return toISO(new Date(y, m, endDay(y, m)))
+  if (t.getDate() >= 15) return toISO(new Date(y, m, 15))
+  const pm = new Date(y, m - 1, 1)
+  return toISO(new Date(pm.getFullYear(), pm.getMonth(), endDay(pm.getFullYear(), pm.getMonth())))
+}
+
+export default function Inicio({ data, go }: { data: Data; go: (tab: string) => void }) {
+  const today = todayISO()
+  const mk = monthKey(today)
+  const movsMonth = inMonth(data.movements, mk)
+  const savingsIds = new Set(data.buckets.filter((b) => b.kind === 'ahorro').map((b) => b.id))
+  const savingsTxsMonth = data.bucketTxs.filter((t) => savingsIds.has(t.bucketId) && monthKey(t.date) === mk)
+  const ind = monthIndicators(movsMonth, savingsTxsMonth, data.categories, data.salarioFijo)
+  const prevTransport = spentByCategory(inMonth(data.movements, prevMonthKey(mk))).get('transporte') ?? 0
+
+  const balances = new Map(data.buckets.map((b) => [b.id, bucketBalance(b.id, data.bucketTxs)]))
+  const reserved = [...balances.values()].reduce((s, v) => s + Math.max(0, v), 0)
+  const cashPersonal = cashBalance(data.saldoInicial, data.movements, 'personal')
+  const disponible = cashPersonal - reserved
+  const savings = (balances.get('colchon') ?? 0) + (balances.get('emergencia') ?? 0)
+  const dias = cushionDays(savings, data.salarioFijo)
+
+  const payday = lastPayday(today)
+  const salaryArrived = data.movements.some((m) => m.type === 'ingreso' && m.categoryId === 'ing_salario' && m.date >= addDays(payday, -3))
+  const daysLate = Math.round((parseISO(today).getTime() - parseISO(payday).getTime()) / 86_400_000)
+  const lateAlert = data.movements.some((m) => m.categoryId === 'ing_salario') && !salaryArrived && daysLate >= 2
+
+  const spent = spentByCategory(movsMonth)
+  const hist = historicAverages(data.movements, mk)
+  const chart = data.categories
+    .filter((c) => c.group === 'gasto' && (spent.get(c.id) ?? 0) > 0)
+    .map((c) => ({ name: c.name.replace('Negocio: ', 'Neg: '), value: spent.get(c.id) ?? 0, light: semaforo(spent.get(c.id) ?? 0, c.monthlyLimit) }))
+    .sort((a, b) => b.value - a.value)
+  const color = { verde: '#10b981', amarillo: '#f59e0b', rojo: '#ef4444', sin: '#6366f1' }
+
+  const ripe = data.pending.filter((p) => Date.now() - p.createdAt >= 24 * 3_600_000)
+  const waiting = data.pending.length - ripe.length
+
+  return (
+    <div className="space-y-4">
+      <header>
+        <p className="text-sm text-slate-500 capitalize">{monthLabel(mk)}</p>
+        <h1 className="text-xl font-bold">Hola 👋</h1>
+      </header>
+
+      {lateAlert && (
+        <div role="alert" className="rounded-2xl bg-amber-100 p-4 text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+          <strong>El salario del {payday.slice(8)} no ha llegado</strong> ({daysLate} días de retraso). Con tu colchón aguantas{' '}
+          <strong>{dias} días</strong>. Evita gastos flexibles hasta que llegue.
+        </div>
+      )}
+
+      {ripe.map((p) => {
+        const cat = data.categories.find((c) => c.id === p.draft.categoryId)
+        return (
+          <Card key={p.id} title="Pasaron 24 horas: ¿todavía lo quieres?">
+            <p className="mb-3 text-sm">
+              {cat?.emoji} {cat?.name}: <strong>{formatCOP(p.draft.amount)}</strong> {p.draft.note && `· ${p.draft.note}`}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={async () => {
+                  await db.pending.delete(p.id)
+                  toast(`Te ahorraste ${formatCOP(p.draft.amount)} 💪`)
+                }}
+              >
+                Ya no
+              </Button>
+              <Button
+                className="flex-1"
+                onClick={async () => {
+                  await saveMovement({ ...p.draft, date: today })
+                  await db.pending.delete(p.id)
+                  toast('Registrado')
+                }}
+              >
+                Sí, lo compré
+              </Button>
+            </div>
+          </Card>
+        )
+      })}
+      {waiting > 0 && <p className="text-xs text-slate-500">{waiting} compra(s) en pausa de 24 horas.</p>}
+
+      <Card>
+        <p className="text-sm text-slate-500">Disponible para vivir</p>
+        <Money value={disponible} className={`text-4xl font-extrabold ${disponible < 0 ? 'text-red-600' : ''}`} />
+        <p className="mt-1 text-xs text-slate-500">
+          Saldo personal {formatCOP(cashPersonal)} − separado en bolsillos {formatCOP(reserved)}
+        </p>
+        <Button className="mt-3 w-full py-3" onClick={() => go('registrar')}>
+          ＋ Registrar movimiento
+        </Button>
+      </Card>
+
+      <Card title="Bolsillos" right={<button className="text-sm text-indigo-600 dark:text-indigo-300" onClick={() => go('bolsillos')}>Ver</button>}>
+        <ul className="space-y-3">
+          {data.buckets.map((b) => {
+            const bal = balances.get(b.id) ?? 0
+            return (
+              <li key={b.id}>
+                <div className="flex justify-between text-sm">
+                  <span>
+                    {b.emoji} {b.name}
+                  </span>
+                  <span className="tabular-nums font-semibold">
+                    {formatCOP(bal)}
+                    {b.goal ? <span className="font-normal text-slate-500"> / {formatCOP(b.goal)}</span> : null}
+                  </span>
+                </div>
+                {b.goal ? <Progress value={bal} max={b.goal} /> : null}
+              </li>
+            )
+          })}
+        </ul>
+        <p className="mt-3 rounded-xl bg-slate-50 p-2 text-sm dark:bg-slate-800">
+          🛟 Si el salario no llega, aguantas <strong>{dias} días</strong> con tus ahorros.
+        </p>
+      </Card>
+
+      <Card title="Indicadores del mes">
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <Ind label="Ingresos personales" value={formatCOP(ind.ingresosPersonal)} hint={`Salario fijo: ${formatCOP(data.salarioFijo)}`} />
+          <Ind label="Gastos personales" value={formatCOP(ind.gastosPersonal)} />
+          <Ind label="Tasa de ahorro" value={pct(ind.tasaAhorro)} hint="Meta: 10 % o más" ok={ind.tasaAhorro === null ? null : ind.tasaAhorro >= 0.1} />
+          <Ind label="Vivienda / salario" value={pct(ind.viviendaSobreSalario)} hint="Ideal: 35–40 %" ok={ind.vivienda === 0 ? null : (ind.viviendaSobreSalario ?? 0) <= 0.4} />
+          <Ind
+            label="Gasto flexible / ingreso"
+            value={pct(ind.flexibleSobreIngreso)}
+            hint="Meta: 30 % o menos"
+            ok={ind.flexibleSobreIngreso === null ? null : ind.flexibleSobreIngreso <= 0.3}
+          />
+          <Ind label="Categorías en rojo" value={String(ind.categoriasEnRojo)} ok={ind.categoriasEnRojo === 0} />
+          <Ind
+            label="Transporte"
+            value={formatCOP(ind.transporte)}
+            hint={`Mes anterior: ${formatCOP(prevTransport)}`}
+            ok={prevTransport === 0 ? null : ind.transporte <= prevTransport}
+          />
+          <Ind
+            label="Resultado negocios"
+            value={formatCOP(ind.negocioResultado)}
+            hint={
+              ind.negocioIngresos === 0 && ind.negocioGastos === 0
+                ? 'Sin movimientos de negocio'
+                : ind.negocioResultado >= 0
+                  ? 'Te dejan plata'
+                  : 'Te están quitando plata'
+            }
+            ok={ind.negocioIngresos === 0 && ind.negocioGastos === 0 ? null : ind.negocioResultado >= 0}
+          />
+        </dl>
+      </Card>
+
+      <Card title="Gasto por categoría este mes">
+        {chart.length === 0 ? (
+          <p className="text-sm text-slate-500">Todavía no hay gastos este mes.</p>
+        ) : (
+          <div style={{ height: Math.max(120, chart.length * 34) }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chart} layout="vertical" margin={{ left: 0, right: 12 }}>
+                <XAxis type="number" hide />
+                <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 12, fill: 'currentColor' }} />
+                <Tooltip formatter={(v) => formatCOP(Number(v))} cursor={{ fill: 'rgba(99,102,241,.08)' }} />
+                <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={24}>
+                  {chart.map((c) => (
+                    <Cell key={c.name} fill={color[c.light]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </Card>
+
+      {hist.months > 0 && (
+        <Card title={`Frente a tu promedio de ${hist.months === 1 ? 'el mes anterior' : `los ${hist.months} meses anteriores`}`}>
+          <ul className="space-y-3 text-sm">
+            {WATCHED.filter((id) => (hist.avg.get(id) ?? 0) > 0).map((id) => {
+              const avg = hist.avg.get(id) ?? 0
+              const c = data.categories.find((x) => x.id === id)
+              const now = spent.get(id) ?? 0
+              const light = now > avg ? 'rojo' : now >= avg * 0.8 ? 'amarillo' : 'verde'
+              return (
+                <li key={id}>
+                  <div className="flex justify-between">
+                    <span>
+                      {c?.emoji} {c?.name}
+                    </span>
+                    <span className="tabular-nums">
+                      {formatCOP(now)} <span className="text-slate-500">/ {formatCOP(avg)}</span>
+                    </span>
+                  </div>
+                  <Progress value={now} max={avg} light={light} />
+                </li>
+              )
+            })}
+          </ul>
+          <p className="mt-3 text-xs text-slate-500">Promedio de tus movimientos registrados o importados. La meta es quedar muy por debajo de la barra completa.</p>
+        </Card>
+      )}
+
+      <Card title="Semáforo" right={<button className="text-sm text-indigo-600 dark:text-indigo-300" onClick={() => go('presupuesto')}>Presupuesto</button>}>
+        <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          {data.categories
+            .filter((c) => c.group === 'gasto' && c.monthlyLimit)
+            .map((c) => (
+              <li key={c.id} className="flex items-center justify-between py-2">
+                <span>
+                  {c.emoji} {c.name}
+                </span>
+                <LightBadge light={semaforo(spent.get(c.id) ?? 0, c.monthlyLimit)} />
+              </li>
+            ))}
+        </ul>
+      </Card>
+    </div>
+  )
+}
+
+function Ind({ label, value, hint, ok }: { label: string; value: string; hint?: string; ok?: boolean | null }) {
+  return (
+    <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="mt-0.5 flex items-center gap-1 text-base font-bold tabular-nums">
+        {ok === true && <span aria-label="cumple">✅</span>}
+        {ok === false && <span aria-label="no cumple">⚠️</span>}
+        {value}
+      </dd>
+      {hint && <p className="text-xs text-slate-500">{hint}</p>}
+    </div>
+  )
+}

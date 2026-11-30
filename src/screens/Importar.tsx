@@ -1,0 +1,286 @@
+import { useMemo, useState } from 'react'
+import { importMovements, type Draft } from '../lib/actions'
+import { setSetting } from '../lib/db'
+import { buildProposals, openingBalance, parseNequiText, type Confidence, type NequiRow, type Proposal, type Rule } from '../lib/nequi'
+import { fmtDate, formatCOP } from '../lib/money'
+import { TYPE_LABEL, type Account, type MovType } from '../lib/types'
+import { Button, Card, inputCls, Segmented, toast, type Data } from '../ui'
+
+interface FileInfo {
+  name: string
+  period: string
+  rows: number
+  breaks: number
+}
+
+type Choice = { type: MovType; categoryId: string | null; account: Account } | 'skip'
+type Tab = 'revisar' | 'probable' | 'seguro' | 'duplicado'
+
+const PAGE = 40
+const EXTRA_TYPES: MovType[] = ['propio', 'prestamo_dado', 'prestamo_recibido', 'pago_deuda', 'cobro_prestamo']
+
+const encode = (c: Choice) => (c === 'skip' ? 'skip' : c.categoryId ? `cat:${c.categoryId}` : `type:${c.type}`)
+
+export default function Importar({ data, onDone }: { data: Data; onDone: () => void }) {
+  const [files, setFiles] = useState<FileInfo[]>([])
+  const [rows, setRows] = useState<NequiRow[]>([])
+  const [busy, setBusy] = useState('')
+  const [groupP2P, setGroupP2P] = useState(true)
+  const [choices, setChoices] = useState<Record<string, Choice>>({})
+  const [newRules, setNewRules] = useState<Rule[]>([])
+  const [tab, setTab] = useState<Tab>('revisar')
+  const [shown, setShown] = useState(PAGE)
+  const [useOpening, setUseOpening] = useState(true)
+  const [openings, setOpenings] = useState<{ from: string; value: number | null }[]>([])
+
+  const rules = useMemo(() => [...newRules, ...((data.settings.reglas as Rule[]) ?? [])], [newRules, data.settings.reglas])
+  const proposals = useMemo(() => buildProposals(rows, rules, groupP2P), [rows, rules, groupP2P])
+
+  const imported = useMemo(() => new Set(data.movements.flatMap((m) => m.importKeys ?? [])), [data.movements])
+  const manual = useMemo(
+    () => new Set(data.movements.filter((m) => !m.importKeys?.length).map((m) => `${m.date}|${m.amount}|${m.type}`)),
+    [data.movements],
+  )
+
+  const catById = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories])
+
+  const status = (p: Proposal): Tab => {
+    if (p.keys.some((k) => imported.has(k)) || manual.has(`${p.date}|${p.amount}|${p.type}`)) return 'duplicado'
+    return p.confidence as Confidence
+  }
+  const choiceOf = (p: Proposal): Choice => {
+    if (choices[p.id]) return choices[p.id]
+    if (status(p) === 'duplicado') return 'skip'
+    return { type: p.type, categoryId: p.categoryId, account: p.account }
+  }
+
+  const groups: Record<Tab, Proposal[]> = { revisar: [], probable: [], seguro: [], duplicado: [] }
+  for (const p of proposals) groups[status(p)].push(p)
+  const toImport = proposals.filter((p) => choiceOf(p) !== 'skip')
+  const pendingReview = groups.revisar.filter((p) => {
+    const c = choiceOf(p)
+    return c !== 'skip' && !c.categoryId && (c.type === 'gasto' || c.type === 'ingreso')
+  }).length
+
+  const earliest = rows.length ? rows.reduce((a, r) => (r.date < a.date ? r : a)).date : null
+  const hasOlder = earliest ? data.movements.some((m) => m.date < earliest) : false
+  // saldo de apertura del extracto más antiguo
+  const opening = openings.length ? [...openings].sort((a, b) => a.from.localeCompare(b.from))[0].value : null
+
+  async function onFiles(list: FileList | null) {
+    if (!list?.length) return
+    setBusy('Leyendo PDF…')
+    try {
+      const { pdfToText } = await import('../lib/pdf')
+      const infos: FileInfo[] = []
+      const all: NequiRow[] = []
+      const ops: { from: string; value: number | null }[] = []
+      for (const f of Array.from(list)) {
+        const parsed = parseNequiText(await pdfToText(await f.arrayBuffer()))
+        infos.push({
+          name: f.name,
+          period: parsed.period ? `${fmtDate(parsed.period.from)} a ${fmtDate(parsed.period.to)}` : 'Periodo no encontrado',
+          rows: parsed.rows.length,
+          breaks: parsed.breaks,
+        })
+        ops.push({ from: parsed.period?.from ?? parsed.rows.at(-1)?.date ?? '9999', value: openingBalance(parsed.rows) })
+        all.push(...parsed.rows)
+      }
+      const seen = new Set<string>()
+      setRows(all.filter((r) => (seen.has(r.key) ? false : (seen.add(r.key), true))))
+      setFiles(infos)
+      setOpenings(ops)
+      setChoices({})
+      setShown(PAGE)
+      if (infos.every((i) => i.rows === 0)) toast('No encontré movimientos. ¿Es un extracto de Nequi?', 'warn')
+    } catch (e) {
+      toast(`No pude leer el PDF: ${(e as Error).message}. Si tiene contraseña, quítasela primero.`, 'warn')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  function setChoice(p: Proposal, value: string) {
+    let c: Choice
+    if (value === 'skip') c = 'skip'
+    else if (value.startsWith('cat:')) {
+      const cat = catById.get(value.slice(4))!
+      c = { type: cat.group === 'ingreso' ? 'ingreso' : 'gasto', categoryId: cat.id, account: cat.account }
+    } else c = { type: value.slice(5) as MovType, categoryId: null, account: 'personal' }
+    setChoices((prev) => ({ ...prev, [p.id]: c }))
+  }
+
+  function applyToSimilar(p: Proposal) {
+    const c = choiceOf(p)
+    if (c === 'skip') return
+    setNewRules((r) => [{ desc: p.desc, type: c.type, categoryId: c.categoryId, account: c.account }, ...r])
+    // las filas iguales se reclasifican solas con la regla; limpiamos elecciones manuales de esas filas
+    setChoices((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !proposals.find((x) => x.id === id && x.desc === p.desc))))
+    toast(`Regla creada: "${p.desc}"`)
+  }
+
+  async function doImport() {
+    setBusy('Importando…')
+    try {
+      const drafts: Draft[] = toImport.map((p) => {
+        const c = choiceOf(p) as Exclude<Choice, 'skip'>
+        return {
+          date: p.date,
+          amount: p.amount,
+          type: c.type,
+          account: c.account,
+          categoryId: c.categoryId,
+          method: 'Nequi',
+          note: p.note,
+          importKeys: p.keys,
+        }
+      })
+      const n = await importMovements(drafts)
+      if (newRules.length) await setSetting('reglas', rules)
+      if (useOpening && !hasOlder && opening !== null && data.movements.length === 0) await setSetting('saldoInicial', opening)
+      toast(`Importé ${n} movimientos`)
+      onDone()
+    } catch (e) {
+      toast(`Error al importar: ${(e as Error).message}`, 'warn')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const list = groups[tab]
+  const similarCount = (p: Proposal) => list.filter((x) => x.desc === p.desc).length
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-bold">Importar extractos de Nequi</h1>
+      <Card>
+        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+          Elige uno o varios PDF del extracto mensual (sin contraseña). Se leen aquí mismo: el archivo no sale de este dispositivo.
+        </p>
+        <label className="block">
+          <span className="sr-only">Elegir PDF</span>
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            multiple
+            onChange={(e) => onFiles(e.target.files)}
+            className="block w-full text-sm file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-600 file:px-4 file:py-2 file:font-semibold file:text-white"
+          />
+        </label>
+        {busy && <p className="mt-3 text-sm font-medium">{busy}</p>}
+      </Card>
+
+      {files.length > 0 && (
+        <>
+          <Card title="Extractos leídos">
+            <ul className="space-y-1 text-sm">
+              {files.map((f) => (
+                <li key={f.name} className="flex justify-between gap-2">
+                  <span className="truncate">{f.period}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {f.rows} movs · {f.breaks === 0 ? '✅ saldo cuadra' : `⚠️ ${f.breaks} no cuadran`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <label className="mt-3 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={groupP2P} onChange={(e) => setGroupP2P(e.target.checked)} />
+              Agrupar los ingresos P2P de cada día en un solo ingreso
+            </label>
+            {!hasOlder && data.movements.length === 0 && opening !== null && (
+              <label className="mt-2 flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={useOpening} onChange={(e) => setUseOpening(e.target.checked)} />
+                Usar {formatCOP(opening)} (saldo antes del primer movimiento) como saldo inicial
+              </label>
+            )}
+          </Card>
+
+          <Segmented
+            label="Grupo"
+            value={tab}
+            onChange={(t) => {
+              setTab(t)
+              setShown(PAGE)
+            }}
+            options={[
+              { value: 'revisar', label: `Revisar ${groups.revisar.length}` },
+              { value: 'probable', label: `Probables ${groups.probable.length}` },
+              { value: 'seguro', label: `Seguros ${groups.seguro.length}` },
+              { value: 'duplicado', label: `Ya están ${groups.duplicado.length}` },
+            ]}
+          />
+          <p className="text-xs text-slate-500">
+            {tab === 'revisar' && 'Elige qué fue cada uno. "Aplicar a iguales" crea una regla para las próximas importaciones.'}
+            {tab === 'probable' && 'Clasificados por patrón (ej: transferencias de hasta $30.000 = moto o carro). Corrige los que no sean.'}
+            {tab === 'seguro' && 'Clasificados con certeza por el nombre del comercio.'}
+            {tab === 'duplicado' && 'Ya estaban en la app (importados antes o registrados a mano el mismo día por el mismo valor). No se importan salvo que los cambies.'}
+          </p>
+
+          <ul className="space-y-2">
+            {list.slice(0, shown).map((p) => {
+              const c = choiceOf(p)
+              const n = similarCount(p)
+              const income = p.type === 'ingreso'
+              return (
+                <li key={p.id} className="rounded-2xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-500">{fmtDate(p.date)}</p>
+                      <p className="truncate text-sm font-medium" title={p.desc}>
+                        {p.desc}
+                      </p>
+                      {p.note !== p.desc && <p className="truncate text-xs text-slate-500">{p.note}</p>}
+                    </div>
+                    <span className={`shrink-0 text-sm font-semibold tabular-nums ${income ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+                      {income ? '+' : '−'}
+                      {formatCOP(p.amount)}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <select aria-label={`Clasificación de ${p.desc}`} className={`${inputCls} py-1.5 text-sm`} value={encode(c)} onChange={(e) => setChoice(p, e.target.value)}>
+                      {c !== 'skip' && !c.categoryId && (c.type === 'gasto' || c.type === 'ingreso') && <option value={encode(c)}>— Elige qué fue —</option>}
+                      <optgroup label={income ? 'Ingresos' : 'Gastos'}>
+                        {data.categories
+                          .filter((x) => x.group === (income ? 'ingreso' : 'gasto'))
+                          .map((x) => (
+                            <option key={x.id} value={`cat:${x.id}`}>
+                              {x.emoji} {x.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                      <optgroup label="Otros">
+                        {EXTRA_TYPES.map((t) => (
+                          <option key={t} value={`type:${t}`}>
+                            {TYPE_LABEL[t]}
+                          </option>
+                        ))}
+                        <option value="skip">No importar</option>
+                      </optgroup>
+                    </select>
+                    {tab === 'revisar' && n > 1 && c !== 'skip' && (c.categoryId || !['gasto', 'ingreso'].includes(c.type)) && (
+                      <Button variant="secondary" className="shrink-0 px-3 py-1.5 text-xs" onClick={() => applyToSimilar(p)}>
+                        Aplicar a {n} iguales
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          {list.length > shown && (
+            <Button variant="ghost" className="w-full" onClick={() => setShown((s) => s + PAGE)}>
+              Ver {Math.min(PAGE, list.length - shown)} más de {list.length - shown}
+            </Button>
+          )}
+
+          <div className="sticky bottom-24 z-30 rounded-2xl bg-white p-3 shadow-lg ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+            {pendingReview > 0 && <p className="mb-2 text-xs text-amber-700 dark:text-amber-300">{pendingReview} quedarán "sin categoría". Puedes clasificarlos después en Movimientos.</p>}
+            <Button className="w-full py-3" disabled={!toImport.length || !!busy} onClick={doImport}>
+              Importar {toImport.length} movimientos
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
