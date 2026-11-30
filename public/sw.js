@@ -1,5 +1,5 @@
 // Service worker: guarda la app para que abra sin internet. No toca los datos (están en IndexedDB).
-const CACHE = 'finanzas-v1'
+const CACHE = 'plata-clara-v1'
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => {

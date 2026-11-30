@@ -1,4 +1,4 @@
-# Mis Finanzas
+# Plata Clara
 
 App web personal de finanzas (PWA). Funciona sin servidor: **todos los datos se guardan solo en el dispositivo** (IndexedDB) y nunca se envían a ningún lado.
 
@@ -16,4 +16,10 @@ npm test
 npm run build
 ```
 
-Cada push a `main` se publica en GitHub Pages.
+## Publicar
+
+```bash
+npm run deploy   # compila, prueba y sube dist/ a la rama gh-pages
+```
+
+La app queda en https://elgundampa.github.io/plata-clara/
