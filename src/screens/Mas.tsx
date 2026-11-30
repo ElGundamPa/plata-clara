@@ -6,29 +6,29 @@ import { decryptJSON, download, dumpAll, encryptJSON, restoreAll, toCSV, wipeAll
 import { hashPin } from '../lib/pin'
 import { addDays, fmtDate, formatCOP, todayISO, weekStart } from '../lib/money'
 import { Button, Card, inputCls, LightBadge, Modal, MoneyInput, Progress, Segmented, toast, type Data } from '../ui'
+import { CalendarCheck, FileDown, Gauge, HandCoins, Lock as LockIcon, PiggyBank, Rocket, Settings } from 'lucide-react'
+import { BucketIcon, CatIcon, IconTile } from '../icons'
 
 export function Mas({ go }: { go: (t: string) => void }) {
   const items = [
-    ['crecer', '🚀', 'Crecer ingresos', 'Meta de vivienda, clientes de páginas web, negocios y tasa P2P'],
-    ['presupuesto', '🚦', 'Presupuesto', 'Límites por categoría y semáforo'],
-    ['bolsillos', '🗂️', 'Bolsillos', 'Arriendo, servicios, colchón, premios y candados'],
-    ['deudas', '🤝', 'Deudas y préstamos', 'Lo que debes y lo que te deben'],
-    ['importar', '📥', 'Importar extractos de Nequi', 'Sube tus PDF y clasifica los movimientos'],
-    ['revision', '🗓️', 'Revisión del domingo', '2 minutos para revisar la semana'],
-    ['ajustes', '⚙️', 'Ajustes', 'Salario, PIN, respaldo y exportar'],
-  ]
+    ['crecer', Rocket, '#22c55e', 'Crecer ingresos', 'Meta de vivienda, clientes de páginas web, negocios y tasa P2P'],
+    ['presupuesto', Gauge, '#fbbf24', 'Presupuesto', 'Límites por categoría y semáforo'],
+    ['bolsillos', PiggyBank, '#a78bfa', 'Bolsillos', 'Arriendo, servicios, colchón, premios y candados'],
+    ['deudas', HandCoins, '#fb7185', 'Deudas y préstamos', 'Lo que debes y lo que te deben'],
+    ['importar', FileDown, '#38bdf8', 'Importar extractos de Nequi', 'Sube tus PDF (con o sin contraseña) o un CSV'],
+    ['revision', CalendarCheck, '#818cf8', 'Revisión del domingo', '2 minutos para revisar la semana'],
+    ['ajustes', Settings, '#94a3b8', 'Ajustes', 'Tu nombre, salario, PIN, respaldo y exportar'],
+  ] as const
   return (
     <div className="space-y-3">
       <h1 className="text-xl font-bold">Más</h1>
-      {items.map(([id, e, t, d]) => (
+      {items.map(([id, Icon, color, t, d]) => (
         <button
           key={id}
           onClick={() => go(id)}
-          className="flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:ring-slate-800 dark:hover:bg-slate-800"
+          className="flex w-full items-center gap-3 rounded-3xl bg-white p-4 text-left ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-[#12141f] dark:ring-white/5 dark:hover:bg-white/5"
         >
-          <span className="text-2xl" aria-hidden>
-            {e}
-          </span>
+          <IconTile look={{ icon: Icon, color }} />
           <span>
             <span className="block font-semibold">{t}</span>
             <span className="block text-sm text-slate-500">{d}</span>
@@ -56,7 +56,7 @@ export function Bolsillos({ data }: { data: Data }) {
         const bal = bucketBalance(b.id, data.bucketTxs)
         const txs = data.bucketTxs.filter((t) => t.bucketId === b.id).sort((a, z) => z.date.localeCompare(a.date)).slice(0, 4)
         return (
-          <Card key={b.id} title={`${b.emoji} ${b.name}`} right={<span className="font-bold tabular-nums">{formatCOP(bal)}</span>}>
+          <Card key={b.id} title={<span className="flex items-center gap-2"><BucketIcon id={b.id} size={32} /> {b.name}</span>} right={<span className="font-bold tabular-nums">{formatCOP(bal)}</span>}>
             {b.goal ? (
               <div className="mb-3">
                 <Progress value={bal} max={b.goal} />
@@ -102,7 +102,7 @@ export function Bolsillos({ data }: { data: Data }) {
               <option value="">Disponible para vivir</option>
               {data.buckets.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.emoji} {b.name}
+                  {b.name}
                 </option>
               ))}
             </select>
@@ -113,7 +113,7 @@ export function Bolsillos({ data }: { data: Data }) {
               <option value="">Disponible para vivir</option>
               {data.buckets.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.emoji} {b.name}
+                  {b.name}
                 </option>
               ))}
             </select>
@@ -121,7 +121,7 @@ export function Bolsillos({ data }: { data: Data }) {
           <MoneyInput value={amount} onChange={setAmount} label="Monto a mover" />
           {fromLocked && (
             <p className="rounded-xl bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
-              🔒 Ese bolsillo tiene candado. Pide sacar la plata en su tarjeta: podrás hacerlo 24 horas después.
+              Ese bolsillo tiene candado. Pide sacar la plata en su tarjeta: podrás hacerlo 24 horas después.
             </p>
           )}
           <Button
@@ -151,7 +151,7 @@ function Candado({ bucket: b, balance }: { bucket: Data['buckets'][number]; bala
   if (!locked)
     return (
       <details className="mt-3 text-xs">
-        <summary className="cursor-pointer text-indigo-600 dark:text-indigo-300">🔒 Ponerle candado</summary>
+        <summary className="cursor-pointer text-violet-600 dark:text-violet-300">Ponerle candado</summary>
         <p className="mt-2 text-slate-500">Un bolsillo con candado no se puede vaciar por impulso: para sacar plata antes de tiempo tienes que pedirlo y esperar 24 horas.</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input type="date" className={`${inputCls} w-auto py-1 text-xs`} value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Bloquear hasta" />
@@ -169,7 +169,7 @@ function Candado({ bucket: b, balance }: { bucket: Data['buckets'][number]; bala
   return (
     <div className="mt-3 rounded-xl bg-slate-50 p-2 text-xs dark:bg-slate-800/60">
       <p>
-        🔒 Con candado {b.lockUntil && todayISO() < b.lockUntil ? `hasta el ${fmtDate(b.lockUntil)}` : 'hasta llegar a la meta'}.
+        <LockIcon size={14} className="mr-1 inline" aria-hidden /> Con candado {b.lockUntil && todayISO() < b.lockUntil ? `hasta el ${fmtDate(b.lockUntil)}` : 'hasta llegar a la meta'}.
       </p>
       {!b.unlockRequest ? (
         <div className="mt-2 flex gap-2">
@@ -186,7 +186,7 @@ function Candado({ bucket: b, balance }: { bucket: Data['buckets'][number]; bala
       ) : ready ? (
         <div className="mt-2 flex items-center justify-between gap-2">
           <span>Ya puedes sacar plata (motivo: “{b.unlockRequest.reason}”).</span>
-          <button className="text-indigo-600 dark:text-indigo-300" onClick={() => db.buckets.update(b.id, { lockUntil: null, lockUntilGoal: false, unlockRequest: null })}>
+          <button className="text-violet-600 dark:text-violet-300" onClick={() => db.buckets.update(b.id, { lockUntil: null, lockUntilGoal: false, unlockRequest: null })}>
             Quitar candado
           </button>
         </div>
@@ -195,7 +195,7 @@ function Candado({ bucket: b, balance }: { bucket: Data['buckets'][number]; bala
           <span>
             Pediste sacarla: “{b.unlockRequest.reason}”. Faltan {Math.ceil(waitLeft / 3_600_000)} h.
           </span>
-          <button className="text-indigo-600 dark:text-indigo-300" onClick={() => db.buckets.update(b.id, { unlockRequest: null })}>
+          <button className="text-violet-600 dark:text-violet-300" onClick={() => db.buckets.update(b.id, { unlockRequest: null })}>
             Me arrepentí
           </button>
         </div>
@@ -222,7 +222,7 @@ export function Deudas({ data }: { data: Data }) {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Deudas y préstamos</h1>
       <p className="text-sm text-slate-600 dark:text-slate-400">
-        Los pagos se registran en <strong>Registrar → Otro → Pago de deuda</strong> (o "Me pagaron un préstamo") y se descuentan aquí solos.
+        Los pagos se registran en <strong>Registrar, tipo Otro, Pago de deuda</strong> (o "Me pagaron un préstamo") y se descuentan aquí solos.
       </p>
       {groups.map((g) => {
         const list = data.debts.filter((d) => d.direction === g.dir)
@@ -254,8 +254,8 @@ export function Deudas({ data }: { data: Data }) {
                         {d.installment ? `Cuota ${formatCOP(d.installment)} · ` : ''}
                         {d.note}
                       </span>
-                      <button className="text-indigo-600 dark:text-indigo-300" onClick={() => db.debts.update(d.id, { closed: !d.closed })}>
-                        {d.closed ? 'Reabrir' : left === 0 ? 'Cerrar ✓' : 'Cerrar'}
+                      <button className="text-violet-600 dark:text-violet-300" onClick={() => db.debts.update(d.id, { closed: !d.closed })}>
+                        {d.closed ? 'Reabrir' : left === 0 ? 'Cerrar (pagada)' : 'Cerrar'}
                       </button>
                     </div>
                   </li>
@@ -266,7 +266,7 @@ export function Deudas({ data }: { data: Data }) {
         )
       })}
       <Button className="w-full" onClick={() => setOpen(true)}>
-        ＋ Nueva deuda o préstamo
+        Nueva deuda o préstamo
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Nueva deuda o préstamo">
         <div className="space-y-3">
@@ -338,7 +338,7 @@ export function Revision({ data }: { data: Data }) {
             return (
               <li key={c.id} className="flex items-center justify-between py-2">
                 <span>
-                  {c.emoji} {c.name}
+                  <CatIcon id={c.id} size={28} /> {c.name}
                 </span>
                 <span className="flex items-center gap-2 tabular-nums">
                   {formatCOP(s)}
@@ -356,7 +356,7 @@ export function Revision({ data }: { data: Data }) {
       </Card>
       <Card title="3. Pendientes">
         <p className="text-sm">
-          {sinCat === 0 ? '✅ Todo tiene categoría.' : `${sinCat} movimientos sin categoría.`} {data.pending.length > 0 && `${data.pending.length} compras en pausa.`}
+          {sinCat === 0 ? 'Todo tiene categoría.' : `${sinCat} movimientos sin categoría.`} {data.pending.length > 0 && `${data.pending.length} compras en pausa.`}
         </p>
       </Card>
       <Card title="4. Meta para la próxima semana">
@@ -374,7 +374,7 @@ export function Revision({ data }: { data: Data }) {
             await setSetting('metaSemana', meta.trim())
             const first = !data.reviews.some((r) => r.weekStart === monday)
             await completeReview(monday, meta.trim())
-            toast(first ? 'Revisión completada ✅ (+40 XP)' : 'Revisión actualizada')
+            toast(first ? 'Revisión completada (+40 XP)' : 'Revisión actualizada')
           }}
         >
           {data.reviews.some((r) => r.weekStart === monday) ? 'Actualizar revisión' : 'Completar revisión'}
@@ -398,6 +398,10 @@ export function Ajustes({ data, onLock }: { data: Data; onLock: () => void }) {
 
       <Card title="Tus números base">
         <div className="space-y-3 text-sm">
+          <label className="block">
+            Tu nombre (para el saludo)
+            <input className={inputCls} value={String(data.settings.nombre ?? '')} onChange={(e) => setSetting('nombre', e.target.value)} placeholder="Opcional" />
+          </label>
           <label className="block">
             Salario fijo mensual
             <MoneyInput label="Salario fijo mensual" value={data.salarioFijo} onChange={(n) => setSetting('salarioFijo', n)} />

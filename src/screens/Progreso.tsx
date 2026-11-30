@@ -7,13 +7,43 @@ import { badges, dailyStreak, greenWeeks, healthScore, LEVELS, levelFor, maxActi
 import { bucketBalance } from '../lib/budget'
 import { addDays, formatCOP, monthKey, monthLabel, prevMonthKey, todayISO, weekStart } from '../lib/money'
 import { Button, Card, inputCls, MoneyInput, Progress, Ring, snapshotOf, toast, type Data } from '../ui'
+import { CalendarCheck, CircleCheck, Flame, Footprints, Globe, Hand, HandCoins, LifeBuoy, Plus, ShieldCheck, Target, Trophy, Wallet, type LucideIcon } from 'lucide-react'
+import { CatIcon } from '../icons'
+
+const BADGE_ICONS: Record<string, LucideIcon> = {
+  primeros: Footprints,
+  racha7: Flame,
+  racha30: Flame,
+  colchon7: LifeBuoy,
+  colchon30: ShieldCheck,
+  verde: CircleCheck,
+  freno: Hand,
+  cobrador: HandCoins,
+  cliente: Globe,
+  ahorro10: Wallet,
+  transporte: Footprints,
+  retador: Target,
+  revision: CalendarCheck,
+}
+
+function BadgeIcon({ id, done }: { id: string; done: boolean }) {
+  const I = BADGE_ICONS[id] ?? Trophy
+  return (
+    <span
+      aria-hidden
+      className={`mb-1 flex h-10 w-10 items-center justify-center rounded-2xl ${done ? 'bg-amber-400/15 text-amber-400' : 'bg-white/5 text-slate-500'}`}
+    >
+      <I size={20} />
+    </span>
+  )
+}
 
 export default function Progreso({ data }: { data: Data }) {
   const today = todayISO()
   const s = useMemo(() => snapshotOf(data, today), [data, today])
   useEffect(() => {
     settleChallenges(s, data.premioPct, data.dificultad).then((won) => {
-      for (const c of won) toast(`🎯 Ganaste: ${c.title}${c.reward ? ` · +${formatCOP(c.reward)} a Premios` : ''}`)
+      for (const c of won) toast(`Ganaste: ${c.title}${c.reward ? ` · +${formatCOP(c.reward)} a Premios` : ''}`)
     })
     // solo al abrir la pantalla
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,7 +93,7 @@ export default function Progreso({ data }: { data: Data }) {
               </p>
             </div>
           </div>
-          {lvl.next && <p className="mt-3 rounded-xl bg-indigo-50 p-2 text-xs text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">🔓 Nivel {lvl.next.level} desbloquea: {lvl.next.unlock}</p>}
+          {lvl.next && <p className="mt-3 rounded-xl bg-violet-50 p-2 text-xs text-violet-900 dark:bg-violet-500/10 dark:text-violet-200">Nivel {lvl.next.level} desbloquea: {lvl.next.unlock}</p>}
         </Card>
       )}
 
@@ -83,15 +113,15 @@ export default function Progreso({ data }: { data: Data }) {
         <ul className="mt-3 space-y-1 text-sm">
           {[...saved.byCategory.entries()].map(([id, v]) => (
             <li key={id} className="flex justify-between">
-              <span>
-                {catName(id)?.emoji} {catName(id)?.name}
+              <span className="flex items-center gap-2">
+                <CatIcon id={id} size={24} /> {catName(id)?.name}
               </span>
               <span className="tabular-nums">{formatCOP(v)}</span>
             </li>
           ))}
           {saved.cancelled > 0 && (
             <li className="flex justify-between">
-              <span>✋ Compras canceladas en pausa</span>
+              <span>Compras canceladas en pausa</span>
               <span className="tabular-nums">{formatCOP(saved.cancelled)}</span>
             </li>
           )}
@@ -112,7 +142,7 @@ export default function Progreso({ data }: { data: Data }) {
         <ul className="space-y-3">
           {active.map((c) => {
             const ev = evaluate(c, s)
-            const color = ev.failed ? '#ef4444' : c.kind === 'save' || c.kind === 'log_days' || c.kind === 'quotes' ? '#10b981' : ev.pct >= 0.8 ? '#f59e0b' : '#6366f1'
+            const color = ev.failed ? '#ef4444' : c.kind === 'save' || c.kind === 'log_days' || c.kind === 'quotes' ? '#10b981' : ev.pct >= 0.8 ? '#f59e0b' : '#8b5cf6'
             return (
               <li key={c.id} className="flex items-center gap-3">
                 <Ring pct={ev.pct} color={color} label={`${c.title}: ${ev.label}`}>
@@ -150,7 +180,7 @@ export default function Progreso({ data }: { data: Data }) {
                     disabled={active.length >= maxActive}
                     onClick={async () => {
                       await db.challenges.update(c.id, { status: 'activo' })
-                      toast('Reto aceptado 💪')
+                      toast('Reto aceptado')
                     }}
                   >
                     Aceptar
@@ -162,7 +192,7 @@ export default function Progreso({ data }: { data: Data }) {
         )}
         {thisWeek.filter((c) => c.status === 'ganado').map((c) => (
           <p key={c.id} className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
-            ✅ {c.title}
+            Ganado: {c.title}
             {c.reward ? ` · +${formatCOP(c.reward)} a Premios` : ''}
           </p>
         ))}
@@ -172,7 +202,7 @@ export default function Progreso({ data }: { data: Data }) {
         <ul className="space-y-3 text-sm">
           <li className="flex items-center justify-between gap-2">
             <span>
-              🔥 Registro diario: <strong>{streak.current} días</strong> <span className="text-slate-500">(mejor: {streak.best})</span>
+              <Flame size={16} className="mr-1 inline text-orange-400" aria-hidden />Registro diario: <strong>{streak.current} días</strong> <span className="text-slate-500">(mejor: {streak.best})</span>
             </span>
             {!act.has(today) && (
               <Button
@@ -180,7 +210,7 @@ export default function Progreso({ data }: { data: Data }) {
                 className="shrink-0 px-3 py-1.5 text-xs"
                 onClick={async () => {
                   await checkinToday()
-                  toast('Anotado: hoy no gastaste nada 🙌')
+                  toast('Anotado: hoy no gastaste nada')
                 }}
               >
                 Hoy no gasté
@@ -188,10 +218,10 @@ export default function Progreso({ data }: { data: Data }) {
             )}
           </li>
           <li>
-            🟢 Semanas en verde: <strong>{green.current}</strong> <span className="text-slate-500">(mejor: {green.best})</span>
+            <CircleCheck size={16} className="mr-1 inline text-emerald-400" aria-hidden />Semanas en verde: <strong>{green.current}</strong> <span className="text-slate-500">(mejor: {green.best})</span>
           </li>
           <li>
-            🗓️ Revisiones del domingo: <strong>{reviews.current}</strong> <span className="text-slate-500">(mejor: {reviews.best})</span>
+            <CalendarCheck size={16} className="mr-1 inline text-violet-400" aria-hidden />Revisiones del domingo: <strong>{reviews.current}</strong> <span className="text-slate-500">(mejor: {reviews.best})</span>
           </li>
         </ul>
         <p className="mt-3 text-xs text-slate-500">Tienes 1 comodín por semana: si un día no registras, la racha no se pierde.</p>
@@ -242,11 +272,9 @@ export default function Progreso({ data }: { data: Data }) {
                   b.done ? 'bg-amber-50 ring-amber-200 dark:bg-amber-950/40 dark:ring-amber-900' : 'opacity-60 ring-slate-200 dark:ring-slate-800'
                 }`}
               >
-                <span className={`text-2xl ${b.done ? '' : 'grayscale'}`} aria-hidden>
-                  {b.emoji}
-                </span>
+                <BadgeIcon id={b.id} done={b.done} />
                 <span className="font-semibold">{b.name}</span>
-                <span className="text-slate-500">{b.done ? '✓ Ganada' : b.progress || b.how}</span>
+                <span className="text-slate-500">{b.done ? 'Ganada' : b.progress || b.how}</span>
               </li>
             ))}
           </ul>
@@ -262,7 +290,7 @@ export default function Progreso({ data }: { data: Data }) {
             {events.map((e, i) => (
               <li key={i} className="flex justify-between gap-2">
                 <span className="truncate">{e.label}</span>
-                <span className="shrink-0 tabular-nums text-indigo-600 dark:text-indigo-300">+{e.xp}</span>
+                <span className="shrink-0 tabular-nums text-violet-600 dark:text-violet-300">+{e.xp}</span>
               </li>
             ))}
           </ul>
@@ -275,7 +303,7 @@ export default function Progreso({ data }: { data: Data }) {
           <ul className="mt-2 space-y-1">
             {LEVELS.map((l) => (
               <li key={l.level} className={l.level <= lvl.level ? '' : 'text-slate-500'}>
-                {l.level <= lvl.level ? '✅' : '🔒'} {l.level}. {l.name} ({l.xp.toLocaleString('es-CO')} XP): {l.unlock}
+                {l.level <= lvl.level ? 'Desbloqueado' : 'Bloqueado'} · {l.level}. {l.name} ({l.xp.toLocaleString('es-CO')} XP): {l.unlock}
               </li>
             ))}
           </ul>
@@ -290,7 +318,7 @@ function Premios({ data, premios }: { data: Data; premios: number }) {
   const [price, setPrice] = useState(0)
   const open = data.wishes.filter((w) => !w.boughtAt)
   return (
-    <Card title="🏆 Premios: plata sin culpa" right={<span className="font-bold tabular-nums">{formatCOP(premios)}</span>}>
+    <Card title="Premios: plata sin culpa" right={<span className="font-bold tabular-nums">{formatCOP(premios)}</span>}>
       <p className="mb-3 text-xs text-slate-500">
         Cuando ganas un reto de gasto, el {Math.round(data.premioPct * 100)} % de lo que salvaste llega aquí (solo si tu colchón cubre 7 días o más). Úsalo en tu lista de deseos sin culpa.
       </p>
@@ -313,7 +341,7 @@ function Premios({ data, premios }: { data: Data; premios: number }) {
                     className="px-3 py-1 text-xs"
                     onClick={async () => {
                       await buyWish(w)
-                      toast(`¡Disfrútalo! ${w.name} se pagó con tus premios 🏆`)
+                      toast(`¡Disfrútalo! ${w.name} se pagó con tus premios`)
                     }}
                   >
                     Comprar sin culpa
@@ -336,7 +364,7 @@ function Premios({ data, premios }: { data: Data; premios: number }) {
             setPrice(0)
           }}
         >
-          ＋
+          <Plus size={18} aria-label="Agregar deseo" />
         </Button>
       </div>
     </Card>
@@ -367,7 +395,7 @@ function Tendencia({ data }: { data: Data }) {
             <Tooltip formatter={(v) => formatCOP(Number(v))} />
             <Legend />
             <Bar dataKey="Plata salvada" fill="#10b981" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="Ahorro" fill="#6366f1" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="Ahorro" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -392,7 +420,7 @@ function Proyeccion({ data }: { data: Data }) {
       {!goal ? (
         <p className="text-sm text-slate-500">Ponle una meta al fondo de emergencia en Bolsillos.</p>
       ) : left === 0 ? (
-        <p className="text-sm">🎉 Tu fondo de emergencia está completo.</p>
+        <p className="text-sm">Tu fondo de emergencia está completo.</p>
       ) : avg <= 0 ? (
         <p className="text-sm">Te faltan {formatCOP(left)}. Con lo que has aportado en los últimos 3 meses, todavía no hay ritmo para proyectar.</p>
       ) : (

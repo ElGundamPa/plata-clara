@@ -43,7 +43,7 @@ function MetaVivienda({ data, mk }: { data: Data; mk: string }) {
           <span>Meta: {formatCOP(g.needed)}</span>
         </div>
         <Progress value={income} max={g.needed} light={income >= g.needed ? 'verde' : 'amarillo'} />
-        <p className="mt-2 text-sm">{falta > 0 ? <>Te faltan <strong>{formatCOP(falta)}</strong> este mes.</> : '✅ Este mes ya lo lograste.'}</p>
+        <p className="mt-2 text-sm">{falta > 0 ? <>Te faltan <strong>{formatCOP(falta)}</strong> este mes.</> : 'Este mes ya lo lograste.'}</p>
       </div>
       <label className="mt-3 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
@@ -101,7 +101,7 @@ function IngresoExtra({ data, mk }: { data: Data; mk: string }) {
       {sc && <p className="mt-2 text-xs text-slate-500">Según tus últimos {sc.months} meses. Planea con el pesimista: el resto es ganancia.</p>}
       {sinClasificar > 0 && (
         <p className="mt-2 rounded-xl bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
-          Tienes {formatCOP(sinClasificar)} en ingresos sin categoría (P2P, consignaciones). Los escenarios no los cuentan: clasifícalos en Movimientos → ❓ Sin categoría para que salgan reales.
+          Tienes {formatCOP(sinClasificar)} en ingresos sin categoría (P2P, consignaciones). Los escenarios no los cuentan: clasifícalos en Movimientos, con el filtro Sin categoría, para que salgan reales.
         </p>
       )}
     </Card>
@@ -128,11 +128,11 @@ function Embudo({ data }: { data: Data }) {
       return
     }
     await advanceProject(p, to)
-    toast(to === 'cobrado' ? `💰 Cobrado: ${formatCOP(p.value - p.advance)} registrado como ingreso del negocio` : 'Proyecto actualizado')
+    toast(to === 'cobrado' ? `Cobrado: ${formatCOP(p.value - p.advance)} registrado como ingreso del negocio` : 'Proyecto actualizado')
   }
 
   return (
-    <Card title="🌐 Embudo de páginas web" right={<Button className="px-3 py-1.5 text-xs" onClick={() => setOpen(true)}>＋ Cliente</Button>}>
+    <Card title="Embudo de páginas web" right={<Button className="px-3 py-1.5 text-xs" onClick={() => setOpen(true)}>Nuevo cliente</Button>}>
       <dl className="grid grid-cols-2 gap-2 text-xs">
         <Stat label="Por cobrar" value={formatCOP(st.porCobrar)} />
         <Stat label="Tasa de cierre" value={pct(st.tasaCierre)} />
@@ -172,7 +172,7 @@ function Embudo({ data }: { data: Data }) {
                 </button>
                 {to && (
                   <Button className="px-3 py-1 text-xs" onClick={() => advance(p)}>
-                    → {STAGES.find((x) => x.id === to)?.label}
+                    {STAGES.find((x) => x.id === to)?.label}
                   </Button>
                 )}
               </div>

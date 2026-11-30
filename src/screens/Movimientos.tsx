@@ -5,15 +5,16 @@ import { fmtDate, formatCOP, monthKey, monthLabel, todayISO } from '../lib/money
 import type { Movement } from '../lib/types'
 import { TYPE_LABEL } from '../lib/types'
 import { Button, Card, inputCls, Modal, toast, type Data } from '../ui'
+import { CatIcon } from '../icons'
 
 const NONE = '__none'
 
-export default function Movimientos({ data, onEdit }: { data: Data; onEdit: (m: Movement) => void }) {
+export default function Movimientos({ data, onEdit, initialCategory }: { data: Data; onEdit: (m: Movement) => void; initialCategory?: string }) {
   const months = [...new Set([monthKey(todayISO()), ...data.movements.map((m) => monthKey(m.date))])].sort().reverse()
   // Abre en el mes más reciente que tenga movimientos
   const latest = months.find((mk) => data.movements.some((m) => monthKey(m.date) === mk)) ?? months[0]
-  const [month, setMonth] = useState(latest)
-  const [cat, setCat] = useState('')
+  const [month, setMonth] = useState(initialCategory ? 'todos' : latest)
+  const [cat, setCat] = useState(initialCategory ?? '')
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<Movement | null>(null)
   const catMap = new Map(data.categories.map((c) => [c.id, c]))
@@ -46,10 +47,10 @@ export default function Movimientos({ data, onEdit }: { data: Data; onEdit: (m: 
         </select>
         <select aria-label="Categoría" className={inputCls} value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">Todas las categorías</option>
-          <option value={NONE}>❓ Sin categoría</option>
+          <option value={NONE}>Sin categoría</option>
           {data.categories.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.emoji} {c.name}
+              {c.name}
             </option>
           ))}
         </select>
@@ -59,23 +60,23 @@ export default function Movimientos({ data, onEdit }: { data: Data; onEdit: (m: 
       {sinCat > 0 && cat !== NONE && (
         <button
           onClick={() => setCat(NONE)}
-          className="w-full rounded-2xl bg-amber-100 p-3 text-left text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+          className="w-full rounded-2xl bg-amber-100 p-3 text-left text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-1 dark:ring-amber-500/20"
         >
-          ❓ {sinCat} movimientos sin categoría {month === 'todos' ? '' : `en ${monthLabel(month)}`}. Toca para clasificarlos →
+          {sinCat} movimientos sin categoría {month === 'todos' ? '' : `en ${monthLabel(month)}`}. Toca aquí para clasificarlos.
         </button>
       )}
 
       {list.length > 0 && (
         <div className="grid grid-cols-3 gap-2 text-center text-xs">
-          <div className="rounded-xl bg-white p-2 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+          <div className="rounded-2xl bg-white p-2 ring-1 ring-slate-200 dark:bg-[#12141f] dark:ring-white/5">
             <p className="text-slate-500">Entró</p>
             <p className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{formatCOP(entradas)}</p>
           </div>
-          <div className="rounded-xl bg-white p-2 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+          <div className="rounded-2xl bg-white p-2 ring-1 ring-slate-200 dark:bg-[#12141f] dark:ring-white/5">
             <p className="text-slate-500">Salió</p>
             <p className="font-bold tabular-nums">{formatCOP(salidas)}</p>
           </div>
-          <div className="rounded-xl bg-white p-2 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+          <div className="rounded-2xl bg-white p-2 ring-1 ring-slate-200 dark:bg-[#12141f] dark:ring-white/5">
             <p className="text-slate-500">Movimientos</p>
             <p className="font-bold tabular-nums">{list.length}</p>
           </div>
@@ -91,16 +92,14 @@ export default function Movimientos({ data, onEdit }: { data: Data; onEdit: (m: 
       {[...byDay.entries()].map(([day, items]) => (
         <section key={day}>
           <h2 className="mb-1 px-1 text-xs font-semibold text-slate-500">{fmtDate(day)}</h2>
-          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200 dark:divide-slate-800 dark:bg-slate-900 dark:ring-slate-800">
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-3xl bg-white ring-1 ring-slate-200 dark:divide-white/5 dark:bg-[#12141f] dark:ring-white/5">
             {items.map((m) => {
               const c = m.categoryId ? catMap.get(m.categoryId) : undefined
               const label = c?.name ?? (needsCat(m) ? 'Sin categoría' : TYPE_LABEL[m.type])
               return (
                 <li key={m.id}>
-                  <button className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => setSel(m)}>
-                    <span className="text-xl" aria-hidden>
-                      {c?.emoji ?? (needsCat(m) ? '❓' : '↔️')}
-                    </span>
+                  <button className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-white/5" onClick={() => setSel(m)}>
+                    <CatIcon id={m.categoryId} type={m.type} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{m.note || label}</span>
                       <span className={`block truncate text-xs ${needsCat(m) ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'}`}>
@@ -146,10 +145,10 @@ function Detalle({ data, m, onClose, onEdit }: { data: Data; m: Movement; onClos
           <label className="block text-sm font-medium">
             Categoría
             <select className={`${inputCls} mt-1`} value={catId} onChange={(e) => setCatId(e.target.value)}>
-              <option value="">❓ Sin categoría</option>
+              <option value="">Sin categoría</option>
               {cats.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.emoji} {c.name}
+                  {c.name}
                 </option>
               ))}
             </select>

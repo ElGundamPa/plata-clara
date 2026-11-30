@@ -7,21 +7,23 @@ import { formatCOP, monthKey, todayISO, weekStart } from '../lib/money'
 import type { Account, Method, Movement, MovType } from '../lib/types'
 import { TYPE_LABEL } from '../lib/types'
 import { Button, inputCls, Modal, MoneyInput, Segmented, toast, type Data } from '../ui'
+import { CarTaxiFront, Clapperboard, Motorbike, ShoppingCart, UtensilsCrossed } from 'lucide-react'
+import { BucketIcon, CatIcon } from '../icons'
 
 const QUICK = [
-  { label: '🛵 Moto', cat: 'transporte', note: 'Moto' },
-  { label: '🚗 Carro', cat: 'transporte', note: 'Carro' },
-  { label: '🛒 Mercado', cat: 'mercado', note: '' },
-  { label: '🍔 Comida fuera', cat: 'comida', note: '' },
-  { label: '🎥 Donación streamer', cat: 'donaciones', note: '' },
+  { label: 'Moto', icon: Motorbike, cat: 'transporte', note: 'Moto' },
+  { label: 'Carro', icon: CarTaxiFront, cat: 'transporte', note: 'Carro' },
+  { label: 'Mercado', icon: ShoppingCart, cat: 'mercado', note: '' },
+  { label: 'Comida fuera', icon: UtensilsCrossed, cat: 'comida', note: '' },
+  { label: 'Donación streamer', icon: Clapperboard, cat: 'donaciones', note: '' },
 ]
 
 const OTHER_TYPES: MovType[] = ['ahorro', 'propio', 'prestamo_dado', 'prestamo_recibido', 'pago_deuda', 'cobro_prestamo']
 
 type Confirm = { title: string; text: string; allowPause: boolean; draft: Draft }
 
-export default function Registrar({ data, editing, onDone }: { data: Data; editing?: Movement; onDone: () => void }) {
-  const [type, setType] = useState<MovType>(editing?.type ?? 'gasto')
+export default function Registrar({ data, editing, onDone, initialType }: { data: Data; editing?: Movement; onDone: () => void; initialType?: MovType }) {
+  const [type, setType] = useState<MovType>(editing?.type ?? initialType ?? 'gasto')
   const [amount, setAmount] = useState(editing?.amount ?? 0)
   const [categoryId, setCategoryId] = useState<string | null>(editing?.categoryId ?? null)
   const [account, setAccount] = useState<Account>(editing?.account ?? 'personal')
@@ -189,8 +191,9 @@ export default function Registrar({ data, editing, onDone }: { data: Data; editi
               key={q.label}
               type="button"
               onClick={() => quick(q)}
-              className="shrink-0 rounded-full bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-200 dark:ring-indigo-900"
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 ring-1 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-200 dark:ring-violet-500/20"
             >
+              <q.icon size={16} aria-hidden />
               {q.label}
             </button>
           ))}
@@ -247,15 +250,13 @@ export default function Registrar({ data, editing, onDone }: { data: Data; editi
               role="radio"
               aria-checked={categoryId === c.id}
               onClick={() => pickCategory(c.id)}
-              className={`flex min-h-16 flex-col items-center justify-center rounded-xl p-2 text-center text-xs leading-tight ring-1 transition ${
+              className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl p-2 text-center text-xs leading-tight ring-1 transition ${
                 categoryId === c.id
-                  ? 'bg-indigo-600 text-white ring-indigo-600'
-                  : 'bg-white ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:ring-slate-800 dark:hover:bg-slate-800'
+                  ? 'bg-violet-600/15 text-violet-900 ring-2 ring-violet-500 dark:text-white'
+                  : 'bg-white ring-slate-200 hover:bg-slate-50 dark:bg-[#12141f] dark:ring-white/5 dark:hover:bg-white/5'
               }`}
             >
-              <span className="text-xl" aria-hidden>
-                {c.emoji}
-              </span>
+              <CatIcon id={c.id} size={34} />
               {c.name.replace('Negocio: ', '')}
             </button>
           ))}
@@ -286,7 +287,7 @@ export default function Registrar({ data, editing, onDone }: { data: Data; editi
           <select className={`${inputCls} mt-1`} value={bucketId} onChange={(e) => setBucketId(e.target.value)}>
             {data.buckets.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.emoji} {b.name}
+                {b.name}
               </option>
             ))}
           </select>
@@ -312,7 +313,7 @@ export default function Registrar({ data, editing, onDone }: { data: Data; editi
               </option>
             ))}
           </select>
-          {debtsFor.length === 0 && <span className="mt-1 block text-xs font-normal text-slate-500">Primero crea la deuda en Más → Deudas.</span>}
+          {debtsFor.length === 0 && <span className="mt-1 block text-xs font-normal text-slate-500">Primero crea la deuda en Más, sección Deudas.</span>}
         </label>
       )}
 
@@ -434,8 +435,8 @@ function Reparto({
       <div className="space-y-2">
         {data.buckets.map((b) => (
           <label key={b.id} className="flex items-center gap-2 text-sm">
-            <span className="w-40 shrink-0">
-              {b.emoji} {b.name}
+            <span className="flex w-44 shrink-0 items-center gap-2">
+              <BucketIcon id={b.id} size={28} /> {b.name}
             </span>
             <MoneyInput label={`Monto para ${b.name}`} value={alloc[b.id] ?? 0} onChange={(n) => setAlloc({ ...alloc, [b.id]: n })} />
           </label>

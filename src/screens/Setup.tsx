@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { applySetup, type SetupValues } from '../lib/db'
+import { applySetup, setSetting, type SetupValues } from '../lib/db'
 import { formatCOP } from '../lib/money'
-import { Button, Card, MoneyInput } from '../ui'
+import { Button, Card, inputCls, MoneyInput } from '../ui'
 
 const FIELDS: { key: keyof SetupValues; label: string; hint: string }[] = [
   { key: 'salario', label: 'Salario fijo mensual', hint: 'Solo lo garantizado. Los ingresos variables no cuentan aquí.' },
@@ -13,6 +13,7 @@ const FIELDS: { key: keyof SetupValues; label: string; hint: string }[] = [
 
 export default function Setup({ onDone }: { onDone: () => void }) {
   const [v, setV] = useState<SetupValues>({ salario: 0, arriendo: 0, servicios: 0, internet: 0, saldo: 0 })
+  const [nombre, setNombre] = useState('')
   const vivienda = v.arriendo + v.servicios + v.internet
   const share = v.salario ? vivienda / v.salario : 0
 
@@ -24,6 +25,10 @@ export default function Setup({ onDone }: { onDone: () => void }) {
       </p>
       <Card>
         <div className="space-y-4">
+          <label className="block text-sm font-medium">
+            ¿Cómo te llamo? <span className="font-normal text-slate-500">(opcional)</span>
+            <input className={`${inputCls} mt-1`} value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Tu nombre" autoComplete="given-name" />
+          </label>
           {FIELDS.map((f) => (
             <label key={f.key} className="block text-sm font-medium">
               {f.label}
@@ -57,6 +62,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
         disabled={!v.salario}
         onClick={async () => {
           await applySetup(v)
+          if (nombre.trim()) await setSetting('nombre', nombre.trim())
           onDone()
         }}
       >

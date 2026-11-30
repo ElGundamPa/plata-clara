@@ -1,6 +1,6 @@
 // Lógica pura (sin base de datos) para que se pueda probar.
 import type { Bucket, BucketTx, Category, Movement } from './types'
-import { monthKey, weekStart } from './money'
+import { addDays, monthKey, weekStart } from './money'
 
 export const WEEKS_PER_MONTH = 52 / 12
 
@@ -167,3 +167,19 @@ export function historicAverages(movs: Movement[], currentMonth: string): { mont
 
 /** Categorías que más se le salen de control al usuario; se comparan contra su promedio. */
 export const WATCHED = ['transporte', 'salidas', 'videojuegos', 'regalos', 'comida', 'donaciones']
+
+/** Saldo de la cuenta al final de cada día, desde el primer movimiento. */
+export function balanceSeries(initial: number, movs: Movement[], today: string): { date: string; saldo: number }[] {
+  if (movs.length === 0) return [{ date: today, saldo: initial }]
+  const byDay = new Map<string, number>()
+  for (const m of movs) byDay.set(m.date, (byDay.get(m.date) ?? 0) + signedAmount(m))
+  const first = [...byDay.keys()].sort()[0]
+  const out: { date: string; saldo: number }[] = []
+  let saldo = initial
+  for (let d = addDays(first, -1); d <= today; d = addDays(d, 1)) {
+    saldo += byDay.get(d) ?? 0
+    out.push({ date: d, saldo: Math.round(saldo) })
+  }
+  return out
+}
+

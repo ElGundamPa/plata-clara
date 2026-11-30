@@ -3,6 +3,7 @@ import { db } from '../lib/db'
 import { budgetCheck, inMonth, inWeek, semaforo, spentByCategory, weeklyLimit } from '../lib/budget'
 import { formatCOP, monthKey, todayISO, weekStart } from '../lib/money'
 import { Card, LightBadge, MoneyInput, Progress, Segmented, type Data } from '../ui'
+import { CatIcon } from '../icons'
 
 export default function Presupuesto({ data }: { data: Data }) {
   const [view, setView] = useState<'mes' | 'semana'>('mes')
@@ -63,8 +64,8 @@ export default function Presupuesto({ data }: { data: Data }) {
             return (
               <li key={c.id}>
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">
-                    {c.emoji} {c.name}
+                  <span className="flex items-center gap-2 text-sm font-medium">
+                    <CatIcon id={c.id} size={28} /> {c.name}
                   </span>
                   <LightBadge light={light} />
                 </div>

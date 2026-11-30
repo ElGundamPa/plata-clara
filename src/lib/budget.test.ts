@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { budgetCheck, cushionDays, monthIndicators, semaforo, splitQuincena, weeklyLimit } from './budget'
+import { balanceSeries, budgetCheck, cushionDays, monthIndicators, semaforo, splitQuincena, weeklyLimit } from './budget'
 import { DEFAULT_BUCKETS, DEFAULT_CATEGORIES } from './db'
 
 // Plan de ejemplo: arriendo 1,5 M, servicios 250 mil, internet 100 mil
@@ -108,5 +108,18 @@ describe('promedio histórico', () => {
     const h = historicAverages(movs, '2026-12')
     expect(h.months).toBe(2)
     expect(h.avg.get('transporte')).toBe(200_000)
+  })
+})
+
+describe('serie del saldo', () => {
+  it('acumula el saldo día a día desde el saldo inicial', () => {
+    const movs = [
+      mov({ date: '2026-12-02', type: 'ingreso', categoryId: 'ing_salario', amount: 1_500_000 }),
+      mov({ date: '2026-12-04', categoryId: 'mercado', amount: 200_000 }),
+    ]
+    const s = balanceSeries(100_000, movs, '2026-12-05')
+    expect(s[0]).toEqual({ date: '2026-12-01', saldo: 100_000 })
+    expect(s.find((p) => p.date === '2026-12-03')?.saldo).toBe(1_600_000)
+    expect(s.at(-1)).toEqual({ date: '2026-12-05', saldo: 1_400_000 })
   })
 })

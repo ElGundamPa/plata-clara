@@ -74,7 +74,7 @@ export function snapshotOf(d: Data, today = todayISO()): Snapshot {
 }
 
 /** Anillo de progreso accesible. */
-export function Ring({ pct, size = 56, stroke = 6, color = '#6366f1', label, children }: { pct: number; size?: number; stroke?: number; color?: string; label: string; children?: ReactNode }) {
+export function Ring({ pct, size = 56, stroke = 6, color = '#8b5cf6', label, children }: { pct: number; size?: number; stroke?: number; color?: string; label: string; children?: ReactNode }) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const v = Math.max(0, Math.min(1, pct))
@@ -91,7 +91,7 @@ export function Ring({ pct, size = 56, stroke = 6, color = '#6366f1', label, chi
 
 export function Card({ title, children, right }: { title?: ReactNode; children: ReactNode; right?: ReactNode }) {
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+    <section className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-[#12141f] dark:shadow-none dark:ring-white/5">
       {title && (
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-300">{title}</h2>
@@ -123,13 +123,13 @@ export const BAR: Record<Light, string> = {
   verde: 'bg-emerald-500',
   amarillo: 'bg-amber-500',
   rojo: 'bg-red-500',
-  sin: 'bg-slate-400',
+  sin: 'bg-violet-500',
 }
 
 export function Progress({ value, max, light = 'verde' }: { value: number; max: number; light?: Light }) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
       <div className={`h-full rounded-full ${BAR[light]}`} style={{ width: `${pct}%` }} />
     </div>
   )
@@ -157,7 +157,7 @@ export function MoneyInput({
       value={value ? formatCOP(value) : ''}
       placeholder="$0"
       onChange={(e) => onChange(parseCOP(e.target.value))}
-      className={`w-full rounded-xl border border-slate-300 bg-white px-3 tabular-nums outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:border-slate-700 dark:bg-slate-950 dark:focus:ring-indigo-900 ${
+      className={`w-full rounded-xl border border-slate-300 bg-white px-3 tabular-nums outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-200 dark:border-white/10 dark:bg-[#0b0d14] dark:focus:ring-violet-900 ${
         big ? 'py-3 text-3xl font-bold' : 'py-2 text-base'
       }`}
     />
@@ -165,7 +165,7 @@ export function MoneyInput({
 }
 
 export const inputCls =
-  'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:border-slate-700 dark:bg-slate-950 dark:focus:ring-indigo-900'
+  'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-200 dark:border-white/10 dark:bg-[#0b0d14] dark:focus:ring-violet-900'
 
 export function Button({
   children,
@@ -183,10 +183,10 @@ export function Button({
   className?: string
 }) {
   const v = {
-    primary: 'bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-indigo-300 dark:disabled:bg-indigo-900',
-    secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
+    primary: 'bg-violet-600 text-white hover:bg-violet-500 disabled:bg-violet-300 dark:disabled:bg-violet-950 dark:disabled:text-violet-300/60',
+    secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10',
     danger: 'bg-red-600 text-white hover:bg-red-700',
-    ghost: 'text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-slate-800',
+    ghost: 'text-violet-600 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-slate-800',
   }[variant]
   return (
     <button type={type} onClick={onClick} disabled={disabled} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${v} ${className}`}>
@@ -207,7 +207,7 @@ export function Segmented<T extends string>({
   label: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+    <div role="radiogroup" aria-label={label} className="flex rounded-2xl bg-slate-100 p-1 dark:bg-white/5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -216,7 +216,7 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={`flex-1 rounded-lg px-2 py-1.5 text-sm font-medium transition ${
-            value === o.value ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white' : 'text-slate-500 dark:text-slate-400'
+            value === o.value ? 'bg-white text-slate-900 shadow-sm dark:bg-violet-600/30 dark:text-white' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           {o.label}
@@ -240,7 +240,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 dark:bg-slate-900 sm:rounded-2xl"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 ring-1 ring-white/5 dark:bg-[#161927] sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="mb-3 text-lg font-bold">{title}</h3>
