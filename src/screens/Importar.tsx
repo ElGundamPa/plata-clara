@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { importMovements, type Draft } from '../lib/actions'
+import { csvToDrafts } from '../lib/csvImport'
 import { setSetting } from '../lib/db'
 import { buildProposals, openingBalance, parseNequiText, type Confidence, type NequiRow, type Proposal, type Rule } from '../lib/nequi'
 import { fmtDate, formatCOP } from '../lib/money'
 import { TYPE_LABEL, type Account, type MovType } from '../lib/types'
-import { Button, Card, inputCls, Segmented, toast, type Data } from '../ui'
+import { Button, Card, inputCls, MoneyInput, Segmented, toast, type Data } from '../ui'
 
 interface FileInfo {
   name: string
@@ -32,6 +33,8 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
   const [shown, setShown] = useState(PAGE)
   const [useOpening, setUseOpening] = useState(true)
   const [openings, setOpenings] = useState<{ from: string; value: number | null }[]>([])
+  const [csv, setCsv] = useState<{ name: string; drafts: Draft[]; errors: { line: number; message: string }[] } | null>(null)
+  const [csvSaldo, setCsvSaldo] = useState(0)
 
   const rules = useMemo(() => [...newRules, ...((data.settings.reglas as Rule[]) ?? [])], [newRules, data.settings.reglas])
   const proposals = useMemo(() => buildProposals(rows, rules, groupP2P), [rows, rules, groupP2P])
@@ -69,6 +72,16 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
 
   async function onFiles(list: FileList | null) {
     if (!list?.length) return
+    const first = list[0]
+    if (/\.csv$/i.test(first.name) || first.type === 'text/csv') {
+      const r = csvToDrafts(await first.text(), data.categories)
+      setCsv({ name: first.name, ...r })
+      setFiles([])
+      setRows([])
+      if (r.drafts.length === 0) toast('No encontré movimientos válidos en el CSV.', 'warn')
+      return
+    }
+    setCsv(null)
     setBusy('Leyendo PDF…')
     try {
       const { pdfToText } = await import('../lib/pdf')
@@ -155,13 +168,13 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
       <h1 className="text-xl font-bold">Importar extractos de Nequi</h1>
       <Card>
         <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
-          Elige uno o varios PDF del extracto mensual (sin contraseña). Se leen aquí mismo: el archivo no sale de este dispositivo.
+          Elige uno o varios PDF del extracto mensual (sin contraseña), o un CSV ya clasificado. Se leen aquí mismo: el archivo no sale de este dispositivo.
         </p>
         <label className="block">
           <span className="sr-only">Elegir PDF</span>
           <input
             type="file"
-            accept="application/pdf,.pdf"
+            accept="application/pdf,.pdf,text/csv,.csv"
             multiple
             onChange={(e) => onFiles(e.target.files)}
             className="block w-full text-sm file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-600 file:px-4 file:py-2 file:font-semibold file:text-white"
@@ -169,6 +182,8 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
         </label>
         {busy && <p className="mt-3 text-sm font-medium">{busy}</p>}
       </Card>
+
+      {csv && <CsvSummary csv={csv} imported={imported} saldo={csvSaldo} setSaldo={setCsvSaldo} empty={data.movements.length === 0} onDone={onDone} />}
 
       {files.length > 0 && (
         <>
@@ -282,5 +297,70 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
         </>
       )}
     </div>
+  )
+}
+
+function CsvSummary({
+  csv,
+  imported,
+  saldo,
+  setSaldo,
+  empty,
+  onDone,
+}: {
+  csv: { name: string; drafts: Draft[]; errors: { line: number; message: string }[] }
+  imported: Set<string>
+  saldo: number
+  setSaldo: (n: number) => void
+  empty: boolean
+  onDone: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const fresh = csv.drafts.filter((d) => !(d.importKeys ?? []).some((k) => imported.has(k)))
+  const dup = csv.drafts.length - fresh.length
+  const sinCat = fresh.filter((d) => (d.type === 'gasto' || d.type === 'ingreso') && !d.categoryId).length
+  const dates = fresh.map((d) => d.date).sort()
+  return (
+    <Card title={`CSV: ${csv.name}`}>
+      <ul className="space-y-1 text-sm">
+        <li>
+          ✅ <strong>{fresh.length}</strong> movimientos listos para importar
+          {dates.length > 0 && ` (${fmtDate(dates[0])} a ${fmtDate(dates[dates.length - 1])})`}
+        </li>
+        {dup > 0 && <li>↩️ {dup} ya estaban en la app (no se duplican)</li>}
+        {sinCat > 0 && <li>🟡 {sinCat} quedan sin categoría: los puedes clasificar después en Movimientos</li>}
+        {csv.errors.length > 0 && (
+          <li className="text-red-600 dark:text-red-400">
+            ⚠️ {csv.errors.length} filas con error (no se importan). Ej: línea {csv.errors[0].line}: {csv.errors[0].message}
+          </li>
+        )}
+      </ul>
+      {empty && (
+        <label className="mt-3 block text-sm">
+          Saldo que tenías antes del primer movimiento
+          <MoneyInput label="Saldo inicial" value={saldo} onChange={setSaldo} />
+          <span className="text-xs text-slate-500">Está en tu primer extracto como "saldo anterior". Sirve para que el saldo de la app cuadre con Nequi.</span>
+        </label>
+      )}
+      <Button
+        className="mt-3 w-full py-3"
+        disabled={!fresh.length || busy}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            const n = await importMovements(fresh)
+            if (empty && saldo) await setSetting('saldoInicial', saldo)
+            toast(`Importé ${n} movimientos`)
+            onDone()
+          } catch (e) {
+            toast(`Error al importar: ${(e as Error).message}`, 'warn')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? 'Importando…' : `Importar ${fresh.length} movimientos`}
+      </Button>
+    </Card>
   )
 }

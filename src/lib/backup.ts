@@ -86,7 +86,7 @@ const csvCell = (v: string | number) => {
 /** Mismas columnas que la hoja "Registro" del Excel. */
 export function toCSV(movs: Movement[], cats: Category[]): string {
   const name = new Map(cats.map((c) => [c.id, c.name]))
-  const head = ['Fecha', 'Descripción', 'Valor (COP)', 'Tipo', 'Cuenta', 'Categoría', 'Medio de pago']
+  const head = ['Fecha', 'Descripción', 'Valor (COP)', 'Tipo', 'Cuenta', 'Categoría', 'Medio de pago', 'Clave']
   const rows = [...movs]
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
     .map((m) => [
@@ -97,6 +97,7 @@ export function toCSV(movs: Movement[], cats: Category[]): string {
       m.account === 'personal' ? 'Personal' : 'Negocio',
       m.categoryId ? (name.get(m.categoryId) ?? '') : '',
       m.method,
+      (m.importKeys ?? []).join(' || '),
     ])
   return '﻿' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')
 }

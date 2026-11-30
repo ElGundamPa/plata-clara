@@ -40,7 +40,8 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
 
   const balances = new Map(data.buckets.map((b) => [b.id, bucketBalance(b.id, data.bucketTxs)]))
   const reserved = [...balances.values()].reduce((s, v) => s + Math.max(0, v), 0)
-  const cashPersonal = cashBalance(data.saldoInicial, data.movements, 'personal')
+  // Una sola cuenta física (Nequi): el saldo incluye lo personal y lo de los negocios
+  const cashPersonal = cashBalance(data.saldoInicial, data.movements, 'todo')
   const disponible = cashPersonal - reserved
   const savings = (balances.get('colchon') ?? 0) + (balances.get('emergencia') ?? 0)
   const dias = cushionDays(savings, data.salarioFijo)
@@ -142,7 +143,7 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
         <p className="text-sm text-slate-500">Disponible para vivir</p>
         <Money value={disponible} className={`text-4xl font-extrabold ${disponible < 0 ? 'text-red-600' : ''}`} />
         <p className="mt-1 text-xs text-slate-500">
-          Saldo personal {formatCOP(cashPersonal)} − separado en bolsillos {formatCOP(reserved)}
+          Saldo en tu cuenta {formatCOP(cashPersonal)} − separado en bolsillos {formatCOP(reserved)}
         </p>
         <div className="mt-3 flex gap-2">
           <Button className="flex-1 py-3" onClick={() => go('registrar')}>
