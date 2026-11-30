@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { importMovements, type Draft } from '../lib/actions'
-import { csvToDrafts } from '../lib/csvImport'
+import { csvToDrafts, isDuplicate } from '../lib/csvImport'
 import { setSetting } from '../lib/db'
 import { buildProposals, openingBalance, parseNequiText, type Confidence, type NequiRow, type Proposal, type Rule } from '../lib/nequi'
 import { fmtDate, formatCOP } from '../lib/money'
@@ -33,7 +33,7 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
   const [shown, setShown] = useState(PAGE)
   const [useOpening, setUseOpening] = useState(true)
   const [openings, setOpenings] = useState<{ from: string; value: number | null }[]>([])
-  const [csv, setCsv] = useState<{ name: string; drafts: Draft[]; errors: { line: number; message: string }[] } | null>(null)
+  const [csv, setCsv] = useState<{ name: string; drafts: Draft[]; errors: { line: number; message: string }[]; looksLikeExport: boolean } | null>(null)
   const [csvSaldo, setCsvSaldo] = useState(0)
 
   const rules = useMemo(() => [...newRules, ...((data.settings.reglas as Rule[]) ?? [])], [newRules, data.settings.reglas])
@@ -183,7 +183,7 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
         {busy && <p className="mt-3 text-sm font-medium">{busy}</p>}
       </Card>
 
-      {csv && <CsvSummary csv={csv} imported={imported} saldo={csvSaldo} setSaldo={setCsvSaldo} empty={data.movements.length === 0} onDone={onDone} />}
+      {csv && <CsvSummary csv={csv} imported={imported} existing={data.movements} saldo={csvSaldo} setSaldo={setCsvSaldo} empty={data.movements.length === 0} onDone={onDone} />}
 
       {files.length > 0 && (
         <>
@@ -303,25 +303,33 @@ export default function Importar({ data, onDone }: { data: Data; onDone: () => v
 function CsvSummary({
   csv,
   imported,
+  existing,
   saldo,
   setSaldo,
   empty,
   onDone,
 }: {
-  csv: { name: string; drafts: Draft[]; errors: { line: number; message: string }[] }
+  csv: { name: string; drafts: Draft[]; errors: { line: number; message: string }[]; looksLikeExport: boolean }
   imported: Set<string>
+  existing: Data['movements']
   saldo: number
   setSaldo: (n: number) => void
   empty: boolean
   onDone: () => void
 }) {
   const [busy, setBusy] = useState(false)
-  const fresh = csv.drafts.filter((d) => !(d.importKeys ?? []).some((k) => imported.has(k)))
+  const fresh = csv.drafts.filter((d) => !isDuplicate(d, existing, imported))
   const dup = csv.drafts.length - fresh.length
   const sinCat = fresh.filter((d) => (d.type === 'gasto' || d.type === 'ingreso') && !d.categoryId).length
   const dates = fresh.map((d) => d.date).sort()
   return (
     <Card title={`CSV: ${csv.name}`}>
+      {!csv.looksLikeExport && (
+        <p role="alert" className="mb-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+          ⚠️ Este archivo no parece una exportación de Plata Clara (le faltan las columnas Tipo o Clave). Revisa que no sean movimientos que ya cargaste: la app solo puede detectar
+          repetidos por fecha, valor y descripción.
+        </p>
+      )}
       <ul className="space-y-1 text-sm">
         <li>
           ✅ <strong>{fresh.length}</strong> movimientos listos para importar

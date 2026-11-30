@@ -95,6 +95,16 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
         </div>
       )}
 
+      {cashPersonal < 0 && (
+        <div role="alert" className="rounded-2xl bg-red-100 p-4 text-sm text-red-900 dark:bg-red-900/40 dark:text-red-100">
+          <strong>Tu saldo da negativo ({formatCOP(cashPersonal)}).</strong> Una cuenta real no puede quedar así, entonces algo está mal cargado. Revisa:
+          <ul className="mt-1 list-disc pl-5">
+            <li>el saldo inicial, en Más → Ajustes (es el "saldo anterior" de tu primer extracto);</li>
+            <li>si importaste un mismo movimiento dos veces (en Movimientos, busca la descripción).</li>
+          </ul>
+        </div>
+      )}
+
       {ripe.map((p) => {
         const cat = data.categories.find((c) => c.id === p.draft.categoryId)
         return (
@@ -167,7 +177,11 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => go('progreso')} className="rounded-2xl bg-emerald-50 p-4 text-left ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:ring-emerald-900">
           <span className="text-xs text-emerald-800 dark:text-emerald-300">Plata salvada este mes</span>
-          <span className="mt-1 block text-2xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">{formatCOP(saved.total)}</span>
+          {saved.noData ? (
+            <span className="mt-1 block text-sm font-semibold text-emerald-800 dark:text-emerald-300">Sin movimientos este mes todavía</span>
+          ) : (
+            <span className="mt-1 block text-2xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">{formatCOP(saved.total)}</span>
+          )}
         </button>
         <button onClick={() => go('progreso')} className="rounded-2xl bg-white p-4 text-left ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
           <span className="text-xs text-slate-500">Retos de la semana</span>
@@ -245,7 +259,7 @@ export default function Inicio({ data, go }: { data: Data; go: (tab: string) => 
             label="Transporte"
             value={formatCOP(ind.transporte)}
             hint={`Mes anterior: ${formatCOP(prevTransport)}`}
-            ok={prevTransport === 0 ? null : ind.transporte <= prevTransport}
+            ok={prevTransport === 0 || movsMonth.length === 0 ? null : ind.transporte <= prevTransport}
           />
           <Ind
             label="Resultado negocios"

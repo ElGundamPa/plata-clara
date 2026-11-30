@@ -68,8 +68,13 @@ export default function Progreso({ data }: { data: Data }) {
       )}
 
       <Card title="Plata salvada este mes">
+        {saved.noData && (
+          <p className="mb-2 rounded-xl bg-slate-50 p-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+            Todavía no hay movimientos este mes. Registra tus gastos (o importa el extracto) y aquí verás cuánto salvas frente a tu promedio.
+          </p>
+        )}
         <p className="text-4xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">{formatCOP(saved.total)}</p>
-        {saved.total > 0 && (
+        {saved.total > 0 && !saved.noData && (
           <p className="mt-1 text-sm text-slate-500">
             {arriendoDia > 0 && `Equivale a ${Math.floor(saved.total / arriendoDia)} días de arriendo`}
             {colchonGoal > 0 && ` · ${Math.round((saved.total / colchonGoal) * 100)} % de tu colchón`}
@@ -93,7 +98,7 @@ export default function Progreso({ data }: { data: Data }) {
         </ul>
         <p className="mt-2 text-xs text-slate-500">
           {saved.months > 0
-            ? `Comparado con tu promedio de ${saved.months} mes(es) anteriores, proporcional a los días que van del mes.`
+            ? `Comparado con tu promedio de ${saved.months} mes(es) anteriores, solo hasta el último día del mes con movimientos.`
             : 'Importa tus extractos o registra un mes completo para calcular tu promedio.'}
         </p>
       </Card>

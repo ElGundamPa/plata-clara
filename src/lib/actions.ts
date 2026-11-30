@@ -201,3 +201,18 @@ export async function advanceProject(p: Project, to: Stage, advanceAmount = 0) {
     await db.projects.update(p.id, patch)
   })
 }
+
+/** Cambia la categoría de varios movimientos. Los registrados a mano pasan por saveMovement (bolsillos). */
+export async function recategorize(ids: string[], categoryId: string | null) {
+  const cat = categoryId ? await db.categories.get(categoryId) : undefined
+  for (const id of ids) {
+    const m = await db.movements.get(id)
+    if (!m) continue
+    const patch = { categoryId, account: cat?.account ?? m.account }
+    if (m.importKeys?.length) await db.movements.update(id, patch)
+    else {
+      const { id: _id, createdAt: _c, ...draft } = { ...m, ...patch }
+      await saveMovement(draft, id)
+    }
+  }
+}

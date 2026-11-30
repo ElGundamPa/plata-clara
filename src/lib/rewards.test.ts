@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BUCKETS, DEFAULT_CATEGORIES } from './db'
-import { badges, dailyStreak, healthScore, levelFor, savedMoney, totalXp, weeklyStreak, xpEvents, type Snapshot } from './rewards'
+import { activeDays as activeDaysOf, badges, dailyStreak, healthScore, levelFor, savedMoney, totalXp, weeklyStreak, xpEvents, type Snapshot } from './rewards'
 import { adapt, evaluate, proposeChallenges, rewardFor } from './challenges'
 import { businessByMonth, extraIncomeScenarios, funnelStats, housingGoal, rateCheck, splitExtra } from './growth'
 import type { Challenge, Movement } from './types'
@@ -212,5 +212,20 @@ describe('crecer ingresos', () => {
     ]
     expect(businessByMonth(movs, ['2026-11'], 0.5)[0].roi).toBe(3)
     expect(extraIncomeScenarios(movs, '2026-12')).toMatchObject({ pesimista: 300_000, optimista: 600_000, months: 2 })
+  })
+})
+
+describe('datos viejos no inflan el progreso', () => {
+  it('un mes sin movimientos no cuenta como plata salvada', () => {
+    const movs = [mov({ date: '2026-10-05', categoryId: 'transporte', amount: 1_200_000, importKeys: ['k'] })]
+    const r = savedMoney(snap({ movements: movs, today: '2026-11-30' }), '2026-11')
+    expect(r.total).toBe(0)
+    expect(r.noData).toBe(true)
+  })
+  it('registrar a mano movimientos de meses atrás no da racha ni XP de días', () => {
+    const viejo = mov({ date: '2026-06-08', categoryId: 'otros', amount: 180_000, createdAt: new Date(2026, 10, 30).getTime() })
+    const s = snap({ movements: [viejo], today: '2026-11-30' })
+    expect(dailyStreak(activeDaysOf(s), s.today).best).toBe(0)
+    expect(xpEvents(s).some((e) => e.label === 'Día sin viajes extra')).toBe(false)
   })
 })

@@ -48,12 +48,14 @@ const norm = (s: string) =>
 export interface CsvResult {
   drafts: Draft[]
   errors: { line: number; message: string }[]
+  /** false si el archivo no trae Tipo o Clave: probablemente no es una exportación de Plata Clara */
+  looksLikeExport: boolean
 }
 
 export function csvToDrafts(text: string, categories: Category[]): CsvResult {
   const rows = parseCSV(text)
   const errors: CsvResult['errors'] = []
-  if (rows.length === 0) return { drafts: [], errors: [{ line: 1, message: 'El archivo está vacío.' }] }
+  if (rows.length === 0) return { drafts: [], errors: [{ line: 1, message: 'El archivo está vacío.' }], looksLikeExport: false }
   const head = rows[0].map(norm)
   const col = (...names: string[]) => head.findIndex((h) => names.some((n) => h.startsWith(n)))
   const iDate = col('fecha')
@@ -64,7 +66,7 @@ export function csvToDrafts(text: string, categories: Category[]): CsvResult {
   const iCat = col('categoria')
   const iMethod = col('medio')
   const iKey = col('clave')
-  if (iDate < 0 || iVal < 0) return { drafts: [], errors: [{ line: 1, message: 'Faltan las columnas Fecha y Valor.' }] }
+  if (iDate < 0 || iVal < 0) return { drafts: [], errors: [{ line: 1, message: 'Faltan las columnas Fecha y Valor.' }], looksLikeExport: false }
 
   const typeByLabel = new Map(Object.entries(TYPE_LABEL).map(([k, v]) => [norm(v), k as MovType]))
   const catByName = new Map(categories.map((c) => [norm(c.name), c]))
@@ -102,5 +104,20 @@ export function csvToDrafts(text: string, categories: Category[]): CsvResult {
       ...(keys.length ? { importKeys: keys } : {}),
     })
   })
-  return { drafts, errors }
+  return { drafts, errors, looksLikeExport: iType >= 0 && iKey >= 0 }
+}
+
+/**
+ * ¿Este movimiento ya está en la app? Con clave, por la clave. Sin clave, por fecha + valor + descripción
+ * (también contra la descripción original de Nequi guardada en la clave).
+ */
+export function isDuplicate(d: Draft, existing: { date: string; amount: number; note: string; importKeys?: string[] }[], importedKeys: Set<string>): boolean {
+  if (d.importKeys?.length) return d.importKeys.some((k) => importedKeys.has(k))
+  const note = norm(d.note)
+  return existing.some(
+    (m) =>
+      m.date === d.date &&
+      Math.abs(m.amount - d.amount) < 0.01 &&
+      (norm(m.note) === note || (m.importKeys ?? []).some((k) => norm(k.split('|')[1] ?? '') === note)),
+  )
 }

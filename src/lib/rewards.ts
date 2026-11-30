@@ -50,7 +50,8 @@ const manual = (m: Movement) => !m.importKeys?.length
 /** Días en que el usuario usó la app: movimientos registrados a mano o "hoy no gasté". */
 export function activeDays(s: Pick<Snapshot, 'movements' | 'checkins'>): Set<string> {
   const set = new Set<string>()
-  for (const m of s.movements) if (manual(m)) set.add(m.date)
+  // Solo cuenta lo registrado a tiempo (hasta 2 días después): cargar el pasado de golpe no da XP ni rachas
+  for (const m of s.movements) if (manual(m) && toISO(new Date(m.createdAt)) <= addDays(m.date, 2)) set.add(m.date)
   for (const c of s.checkins) set.add(c.date)
   return set
 }
@@ -199,19 +200,24 @@ function daysInMonth(key: string) {
 }
 
 /** Plata salvada en un mes: lo que gastaste por debajo de tu promedio en las categorías vigiladas + compras canceladas. */
-export function savedMoney(s: Pick<Snapshot, 'movements' | 'savedPurchases' | 'today'>, key: string) {
+export function savedMoney(s: Pick<Snapshot, 'movements' | 'savedPurchases' | 'today'> & Partial<Pick<Snapshot, 'checkins'>>, key: string) {
   const hist = historicAverages(s.movements, key)
-  const factor = key === monthKey(s.today) ? parseISO(s.today).getDate() / daysInMonth(key) : 1
-  const spent = spentByCategory(inMonth(s.movements, key))
+  const movsM = inMonth(s.movements, key)
+  // Solo se compara contra los días que tienen datos: un mes sin registros no es "plata salvada"
+  const dates = [...movsM.map((m) => m.date), ...(s.checkins ?? []).filter((c) => monthKey(c.date) === key).map((c) => c.date)].sort()
+  const lastDay = dates.length ? parseISO(dates[dates.length - 1]).getDate() : 0
+  const isCurrent = key === monthKey(s.today)
+  const factor = dates.length === 0 ? 0 : isCurrent ? Math.max(lastDay, parseISO(s.today).getDate()) / daysInMonth(key) : 1
+  const spent = spentByCategory(movsM)
   const byCategory = new Map<string, number>()
   for (const id of WATCHED) {
     const avg = hist.avg.get(id)
-    if (!avg) continue
+    if (!avg || factor === 0) continue
     byCategory.set(id, Math.max(0, Math.round(avg * factor - (spent.get(id) ?? 0))))
   }
   const cancelled = s.savedPurchases.filter((p) => monthKey(p.date) === key).reduce((a, p) => a + p.amount, 0)
   const total = [...byCategory.values()].reduce((a, v) => a + v, 0) + cancelled
-  return { total, byCategory, cancelled, months: hist.months }
+  return { total, byCategory, cancelled, months: hist.months, noData: dates.length === 0 }
 }
 
 export interface ScorePart {

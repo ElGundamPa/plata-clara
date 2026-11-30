@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { csvToDrafts, parseCSV } from './csvImport'
+import { csvToDrafts, isDuplicate, parseCSV } from './csvImport'
 import { DEFAULT_CATEGORIES } from './db'
 import { toCSV } from './backup'
 import type { Movement } from './types'
@@ -39,5 +39,15 @@ describe('importar CSV', () => {
     const back = csvToDrafts(toCSV(movs, DEFAULT_CATEGORIES), DEFAULT_CATEGORIES)
     expect(back.errors).toEqual([])
     expect(back.drafts[0]).toMatchObject({ date: '2026-12-01', amount: 15000, categoryId: 'transporte', note: 'Moto, centro', importKeys: ['a'] })
+  })
+})
+
+describe('duplicados sin clave', () => {
+  it('detecta un CSV sin clave que repite movimientos ya importados de Nequi', () => {
+    const existing = [{ date: '2026-06-08', amount: 180_000, note: 'Pagos con tarjeta Bancolombia', importKeys: ['2026-06-08|MI CUENTA|-180000|5000'] }]
+    const r = csvToDrafts(['Fecha,Descripción,Valor (COP),Saldo Nequi después', '08/06/2026,MI CUENTA,180000,5000.00'].join('\n'), DEFAULT_CATEGORIES)
+    expect(r.looksLikeExport).toBe(false)
+    expect(isDuplicate(r.drafts[0], existing, new Set())).toBe(true)
+    expect(isDuplicate({ ...r.drafts[0], amount: 1 }, existing, new Set())).toBe(false)
   })
 })

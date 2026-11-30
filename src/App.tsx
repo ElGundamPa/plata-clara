@@ -71,7 +71,7 @@ export default function App() {
   const active = SUB.includes(tab) ? 'mas' : tab
 
   return (
-    <div className="mx-auto min-h-dvh max-w-md pb-28">
+    <div className="mx-auto min-h-dvh max-w-md pb-28 md:max-w-2xl">
       <main className="space-y-4 px-4 pt-6">
         {SUB.includes(tab) && (
           <button className="text-sm text-indigo-600 dark:text-indigo-300" onClick={() => go('mas')}>
@@ -104,7 +104,7 @@ export default function App() {
         aria-label="Navegación principal"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/95"
       >
-        <ul className="mx-auto flex max-w-md">
+        <ul className="mx-auto flex max-w-md md:max-w-2xl">
           {NAV.map((n) => (
             <li key={n.id} className="flex-1">
               <button

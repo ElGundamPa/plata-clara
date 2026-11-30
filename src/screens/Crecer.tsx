@@ -60,6 +60,7 @@ function MetaVivienda({ data, mk }: { data: Data; mk: string }) {
 
 function IngresoExtra({ data, mk }: { data: Data; mk: string }) {
   const sc = extraIncomeScenarios(data.movements, mk)
+  const sinClasificar = data.movements.filter((m) => m.type === 'ingreso' && !m.categoryId).reduce((a, m) => a + m.amount, 0)
   const meta = Number(data.settings.metaExtra ?? 0)
   const extra = inMonth(data.movements, mk)
     .filter((m) => m.type === 'ingreso' && m.categoryId && m.categoryId !== 'ing_salario')
@@ -98,6 +99,11 @@ function IngresoExtra({ data, mk }: { data: Data; mk: string }) {
         <p className="mt-3 text-xs text-slate-500">Cuando tengas meses anteriores con ingresos clasificados, verás tus escenarios aquí.</p>
       )}
       {sc && <p className="mt-2 text-xs text-slate-500">Según tus últimos {sc.months} meses. Planea con el pesimista: el resto es ganancia.</p>}
+      {sinClasificar > 0 && (
+        <p className="mt-2 rounded-xl bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+          Tienes {formatCOP(sinClasificar)} en ingresos sin categoría (P2P, consignaciones). Los escenarios no los cuentan: clasifícalos en Movimientos → ❓ Sin categoría para que salgan reales.
+        </p>
+      )}
     </Card>
   )
 }

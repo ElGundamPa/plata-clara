@@ -403,7 +403,7 @@ export function Ajustes({ data, onLock }: { data: Data; onLock: () => void }) {
             <MoneyInput label="Salario fijo mensual" value={data.salarioFijo} onChange={(n) => setSetting('salarioFijo', n)} />
           </label>
           <label className="block">
-            Saldo con el que empiezas (lo que tienes hoy en Nequi)
+            Saldo inicial: lo que tenías en tu cuenta antes del primer movimiento que registraste o importaste
             <MoneyInput label="Saldo inicial" value={data.saldoInicial} onChange={(n) => setSetting('saldoInicial', n)} />
           </label>
           <label className="block">
